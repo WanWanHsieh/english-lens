@@ -1,0 +1,51 @@
+# uv workspace 根（虛擬根，不是可安裝套件）。版本設定沿用 fruit-lens。
+[tool.uv.workspace]
+members = ["ml"]
+
+[tool.uv]
+required-version = "==0.10.2"
+python-preference = "only-system"  # 只用系統已安裝的 Python
+python-downloads = "never"         # 禁止自動下載直譯器
+environments = [
+  "sys_platform == 'win32' and platform_machine == 'AMD64'",
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
+[dependency-groups]
+dev = [
+  "ruff==0.17.6",
+  "mypy==2.4.1",
+  "pytest==9.2.0",
+  "pytest-cov==7.1.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["ml/src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "N", "S", "RUF"]
+# 專案文件與註解使用繁體中文，全形標點不算易混淆字元
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "S311"]
+# 合成資料只需要可重現的亂數，不涉及安全用途
+"ml/src/elens_ml/synth/**" = ["S311"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["tensorflow.*", "keras.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["ml/tests"]
+addopts = "--import-mode=importlib"
+
+[tool.coverage.run]
+branch = true
+source = ["elens_ml"]

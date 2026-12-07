@@ -1,0 +1,19 @@
+[project]
+name = "elens-ml"
+version = "0.1.0"
+description = "english-lens 離線管線：合成文字圖片、訓練 CRNN 文字辨識模型"
+requires-python = "==3.14.*"
+dependencies = [
+    "keras-nightly==3.16.0.dev2026101704",
+    "numpy>=2.5.5",
+    "pillow>=13.0.0",
+    "tensorboard>=2.22.0",
+    "tensorflow==2.22.0rc0",
+]
+
+[project.scripts]
+elens-ml = "elens_ml.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.10.2,<0.11"]
+build-backend = "uv_build"

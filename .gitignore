@@ -1,0 +1,38 @@
+# 機密與環境
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Node / 前端
+node_modules/
+dist/
+*.tsbuildinfo
+
+# 暫存
+.tmp/
+
+# 資料：合成圖片可隨時重新產生；原始照片與字典檔不進版控
+data/
+
+# 模型檔與訓練紀錄
+models/*.keras
+logs/
+# 逐行結果含資料集與書本原文，不進 repo（摘要寫在 README）
+reports/*.tsv
+
+# 編輯器 / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
