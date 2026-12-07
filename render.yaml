@@ -1,0 +1,41 @@
+# Render Blueprint：前端靜態網站（後端在 Hugging Face Spaces，見 README「部署」）
+# 第一次建立時 Render 會要你填 VITE_API_BASE_URL，例如 https://<帳號>-english-lens.hf.space/api
+services:
+  - type: web
+    runtime: static
+    name: english-lens
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    pullRequestPreviewsEnabled: false
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false
+      - key: NODE_VERSION
+        value: "22"
+    # SPA：找不到檔案的網址都回首頁（Render 先找實際檔案，找不到才套用 rewrite）
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      # 和 frontend/nginx/security-headers.conf 一致，另外允許連到 Hugging Face 上的後端
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://*.hf.space; frame-ancestors 'none'"
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: same-origin
+      - path: /*
+        name: Cache-Control
+        value: no-cache
+      # 檔名帶雜湊，內容不會變
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /manifest.webmanifest
+        name: Content-Type
+        value: application/manifest+json

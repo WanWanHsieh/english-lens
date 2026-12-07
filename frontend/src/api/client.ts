@@ -6,6 +6,10 @@ const BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/
 /** 和後端 MAX_UPLOAD_BYTES 一致：太大的檔案在前端就擋下，不用等上傳完才知道 */
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
+// 雲端的免費主機閒置會睡著，第一次連線可能要等它醒來
+const CONNECT_ERROR =
+  '連不上伺服器。伺服器可能剛被喚醒，請等一兩分鐘再試；本機開發時請確認後端已經啟動。'
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -29,7 +33,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     response = await fetch(`${BASE_URL}${path}`, init)
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err
-    throw new ApiError('連不上伺服器，請確認後端已經啟動。', 0)
+    throw new ApiError(CONNECT_ERROR, 0)
   }
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
@@ -80,7 +84,7 @@ export async function flattenPage(image: Blob, signal?: AbortSignal): Promise<Bl
     response = await fetch(`${BASE_URL}/flatten`, { method: 'POST', body: form, signal })
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err
-    throw new ApiError('連不上伺服器，請確認後端已經啟動。', 0)
+    throw new ApiError(CONNECT_ERROR, 0)
   }
   if (response.status === 204) return null
   if (!response.ok) {

@@ -124,7 +124,7 @@ uv run pytest
 uv run elens-backend            # 後端 http://127.0.0.1:8000，模型預設讀 models/crnn-bmod.keras
 cd frontend && npm install && npm run dev   # 前端 http://localhost:5173，/api 自動轉給後端
 ```
-環境變數：`ELENS_MODEL_PATH`（模型路徑）、`ELENS_TRANSLATE_MODEL`（翻譯模型資料夾，預設 `models/opus-mt-en-zh-ct2`）、`ELENS_HOST`／`ELENS_PORT`（後端位址）、`TESSERACT_CMD`（Tesseract 執行檔）。
+環境變數：`ELENS_MODEL_PATH`（模型路徑）、`ELENS_TRANSLATE_MODEL`（翻譯模型資料夾，預設 `models/opus-mt-en-zh-ct2`）、`ELENS_HOST`／`ELENS_PORT`（後端位址）、`TESSERACT_CMD`（Tesseract 執行檔）；部署用的 `ELENS_CORS_ORIGINS`、`ELENS_RATE_LIMIT`、`ELENS_TRUSTED_PROXY_HOPS` 見「部署」。
 
 前端檢查：`npm run test`、`npm run lint`、`npm run type-check`、`npm run build`。
 
@@ -159,6 +159,31 @@ uv run elens-ml bmod-lines --root D:/datasets/bmod --list train.easy --count 360
 ```
 完整步驟與理由見 [ADR 0003](docs/adr/0003-real-photo-finetune.md)。
 資料集：Kišš, Hradiš, Kodym. *Brno Mobile OCR Dataset.* ICDAR 2019（僅用於非商業研究與展示）。
+
+## 部署（Hugging Face Spaces＋Render，免費方案）
+手機用要 HTTPS（相機與加到主畫面都需要），所以後端放 Hugging Face Spaces（Docker、免費 CPU），前端放 Render 靜態網站。
+
+**後端（Hugging Face Space）**
+1. 在 Hugging Face 建一個 Space：SDK 選 Docker、Blank、公開（前端要能直接呼叫）。
+2. 把 Space clone 下來，用腳本把程式和模型組進去（模型約 110 MB，用 Git LFS 上傳）：
+   ```bash
+   git clone https://huggingface.co/spaces/<帳號>/english-lens D:/english-lens/hf-space
+   uv run python deploy/build_hf_space.py --out D:/english-lens/hf-space --translate-model <翻譯模型資料夾>
+   cd D:/english-lens/hf-space && git lfs install && git add -A && git commit -m "deploy" && git push
+   ```
+3. Space 的 Settings → Variables 加 `ELENS_CORS_ORIGINS`＝前端網址（例如 `https://english-lens.onrender.com`，多個用逗號分隔）。
+4. 建置完成後打開 `https://<帳號>-english-lens.hf.space/api/health` 應回 `{"status":"ok"}`。
+
+Space 用的 Dockerfile 在 `deploy/hf-space/`：模型直接放進映像、port 7860，並開啟後端限流（`ELENS_RATE_LIMIT=1`，數字和 nginx 一致：辨識每分鐘 10 次、拉正與翻譯 20 次；`ELENS_TRUSTED_PROXY_HOPS=1` 表示從 `X-Forwarded-For` 右邊數來第 1 個是使用者 IP）。
+
+**前端（Render）**
+1. Render → New → Blueprint，選這個 GitHub repo，會讀根目錄的 `render.yaml`。
+2. 填 `VITE_API_BASE_URL`＝`https://<帳號>-english-lens.hf.space/api`。之後 push 到 main 會自動重新部署。
+3. 安全標頭的 `connect-src` 允許 `https://*.hf.space`；後端換到別處時要一起改。
+
+**免費方案的限制**
+- Hugging Face 免費 Space 閒置約 48 小時會睡著，下次打開要等它醒來（約一兩分鐘），期間前端會顯示「連不上伺服器」。
+- 免費 CPU 只有 2 核，辨識比本機慢；後端同時最多處理 2 頁。
 
 ## 已知限制
 - **只支援印刷體英文**：不做手寫、彎曲書頁、中文。照片要盡量拍正、拍清楚；嚴重失焦或手震時錯誤會明顯變多（見上方 hard 組成績）。

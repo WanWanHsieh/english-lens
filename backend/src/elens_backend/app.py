@@ -17,6 +17,7 @@ from typing import Annotated, Literal
 
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Path, Request, Response, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
@@ -30,6 +31,7 @@ from elens_backend.pipeline import (
     load_page,
     recognize_page,
 )
+from elens_backend.ratelimit import RateLimiter, client_ip, env_rate_limit, retry_after_header
 from elens_backend.segment import LineBox, PageTooComplexError
 from elens_backend.translate import (
     ParagraphTranslator,
@@ -127,11 +129,36 @@ def _open_default_dictionary() -> Dictionary | None:
         return None  # 字典檔還沒建：查字回 503，辨識照常可用
 
 
+def _env_cors_origins() -> list[str]:
+    # 前端和後端在不同網域時（例如 Render + Hugging Face）才需要；用逗號分隔
+    raw = os.environ.get("ELENS_CORS_ORIGINS", "")
+    return [origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()]
+
+
 def create_app(
     engines: Engines | None = None,
     dictionary: Dictionary | None = None,
     translator: ParagraphTranslator | None = None,
+    *,
+    cors_origins: list[str] | None = None,
+    rate_limit: bool | None = None,
+    rate_limiter: RateLimiter | None = None,
+    trusted_proxy_hops: int | None = None,
 ) -> FastAPI:
+    """cors_origins、rate_limit、trusted_proxy_hops 是 None 時看環境變數（見 README 的部署段落）。
+
+    rate_limit=False 一定不限流；開啟時用 rate_limiter（沒給就用預設的數字）。
+    """
+    env_enabled, env_hops = env_rate_limit()
+    if rate_limit is None:
+        rate_limit = env_enabled
+    if trusted_proxy_hops is None:
+        trusted_proxy_hops = env_hops
+    if not rate_limit:
+        rate_limiter = None
+    elif rate_limiter is None:
+        rate_limiter = RateLimiter()
+    origins = _env_cors_origins() if cors_origins is None else cors_origins
     registry = engines or default_engines()
     words = dictionary or _open_default_dictionary()
     translate_paragraphs = translator or default_translator()
@@ -147,6 +174,35 @@ def create_app(
         if length and length.isdigit() and int(length) > MAX_UPLOAD_BYTES + _FORM_OVERHEAD:
             return JSONResponse(status_code=413, content={"detail": _TOO_LARGE_UPLOAD})
         return await call_next(request)
+
+    # 限流放在檔案大小檢查外面：超過次數的請求連上傳內容都不用看
+    if rate_limiter is not None:
+        limiter = rate_limiter
+        hops = trusted_proxy_hops
+
+        @app.middleware("http")
+        async def limit_requests(
+            request: Request, call_next: Callable[[Request], Awaitable[Response]]
+        ) -> Response:
+            if request.method == "POST":
+                wait = limiter.check(request.url.path, client_ip(request, hops))
+                if wait is not None:
+                    return JSONResponse(
+                        status_code=429,
+                        content={"detail": "請求太頻繁，請稍等一下再試"},
+                        headers={"Retry-After": retry_after_header(wait)},
+                    )
+            return await call_next(request)
+
+    # 最後加的在最外層：413、429 也要帶 CORS 標頭，瀏覽器才看得到錯誤訊息
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type"],
+            max_age=600,
+        )
 
     @app.get("/api/health")
     def health() -> dict[str, str]:

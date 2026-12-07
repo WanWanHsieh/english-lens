@@ -1,7 +1,8 @@
 """離線英翻中：Helsinki-NLP opus-mt-en-zh（轉成 CTranslate2 格式）＋ OpenCC 轉台灣繁體。
 
-模型檔不進 git 也不進映像，路徑用環境變數 ELENS_TRANSLATE_MODEL 指定（預設
-models/opus-mt-en-zh-ct2）。第一次翻譯才載入；找不到模型時回報無法使用，不影響辨識與查字。
+模型檔不進 git；docker compose 唯讀掛載，部署到 Hugging Face Space 時才放進映像（Space 不能掛載）。
+路徑用環境變數 ELENS_TRANSLATE_MODEL 指定（預設 models/opus-mt-en-zh-ct2）。
+第一次翻譯才載入；找不到模型時回報無法使用，不影響辨識與查字。
 """
 
 from __future__ import annotations
