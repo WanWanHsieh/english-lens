@@ -1,0 +1,17 @@
+# 後端映像只需要 pyproject、uv.lock、ml/src、backend/src
+.git
+.venv
+.tmp
+.mypy_cache
+.pytest_cache
+.ruff_cache
+**/__pycache__
+data
+models
+logs
+reports
+docs
+frontend
+ml/tests
+backend/tests
+.env*

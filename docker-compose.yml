@@ -1,0 +1,25 @@
+# docker compose up --build → 開 http://localhost:8080（8080 被佔用時：ELENS_WEB_PORT=8081 docker compose up --build）
+# 同一個區網的手機用 http://<這台電腦的 IP>:8080 連線（沒有登入，只在信任的網路上開）
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    # 模型檔不進 git 也不進映像：唯讀掛載；沒有模型時 CRNN 回 503，Tesseract 照常可用
+    volumes:
+      - ./models:/app/models:ro
+    # 不對外開 port，只讓 frontend 的 nginx 轉過來
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: frontend
+    ports:
+      - "0.0.0.0:${ELENS_WEB_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

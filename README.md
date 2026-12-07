@@ -2,7 +2,25 @@
 
 拍一整頁印刷英文，用**自己訓練的文字辨識模型（CRNN）**轉成文字，整篇朗讀並標亮正在念的句子；點不懂的單字可以看 KK／IPA 音標、聽發音、查中文。
 
-> 開發中：v1（自己訓練的 CRNN 與 Tesseract 比較）已完成；v2（整頁辨識、朗讀、查單字）進行中。
+![辨識、朗讀、查單字畫面](docs/images/screenshot-reading.png)
+
+## 功能
+- **整頁辨識**：OpenCV 切出每一行 → 逐行用 CRNN 辨識 → 依行距接回段落（行尾連字號會接回單字）。照片上會畫出每一行的框，朗讀到的段落同步標亮。
+- **辨識引擎可切換**：「我的模型（CRNN）」或 Tesseract，方便現場比較。
+- **整篇朗讀**：用瀏覽器內建語音，可暫停、調速度、切美式／英式；念到的句子標亮，點任何一句就從那裡開始念。
+- **點單字查詢**：KK 與 IPA 音標、美式／英式發音、中文意思。KK 優先用 toeic-app 手工整理的資料，沒有的由 IPA 換算並標「近似」。
+- **手動修正**：辨識錯的字可以在「修正文字」分頁直接改，朗讀和查字都跟著用改過的文字。
+
+## 快速開始（Docker）
+需要 Docker Desktop。CRNN 模型檔不放進 git，請先把 `crnn-bmod.keras` 放到 `models/`（沒有模型時只能用 Tesseract）。
+
+```bash
+docker compose up --build
+```
+- 電腦上開 http://localhost:8080 。8080 被其他程式佔用時，改用 `ELENS_WEB_PORT=8081 docker compose up --build`（PowerShell：先 `$env:ELENS_WEB_PORT=8081`）。
+- 同一個區網的手機用 `http://<這台電腦的 IP>:8080` 連線，可以直接拍照。
+  **這個服務沒有登入**，請只在信任的網路上開。
+- 可以用 [docs/images/sample-page.jpg](docs/images/sample-page.jpg)（程式產生的範例頁）試辨識。
 
 ## 為什麼自己訓練模型
 現成 OCR 很成熟，但這個專案的目的是展示深度學習：CRNN 由 **CNN（看圖抽特徵）＋雙向 LSTM（由左到右讀成一串字）＋CTC 損失（不用標出每個字母位置）** 組成，
@@ -52,6 +70,8 @@ CER＝字元錯誤率、WER＝單字錯誤率，越低越好。WER 可能超過 
 | 路徑 | 內容 |
 |---|---|
 | `ml/` | 合成訓練資料、CRNN 訓練與評估 |
+| `backend/` | FastAPI：整頁切行、辨識、接段落（`/api/recognize`），查字（`/api/lookup/{word}`） |
+| `frontend/` | Vue 3 + TypeScript + Naive UI：拍照、朗讀、查詢卡 |
 | `docs/adr/` | 技術決策紀錄 |
 | `data/` | 產生的資料（不進版控，可隨時重新產生） |
 
@@ -62,6 +82,23 @@ CER＝字元錯誤率、WER＝單字錯誤率，越低越好。WER 可能超過 
 uv sync
 uv run pytest
 ```
+
+### 本機開發模式（不用 Docker）
+另外需要 Node.js 22 與 Tesseract 5（要用 Tesseract 引擎時）。
+```bash
+uv run elens-backend            # 後端 http://127.0.0.1:8000，模型預設讀 models/crnn-bmod.keras
+cd frontend && npm install && npm run dev   # 前端 http://localhost:5173，/api 自動轉給後端
+```
+環境變數：`ELENS_MODEL_PATH`（模型路徑）、`ELENS_HOST`／`ELENS_PORT`（後端位址）、`TESSERACT_CMD`（Tesseract 執行檔）。
+
+前端檢查：`npm run test`、`npm run lint`、`npm run type-check`、`npm run build`。
+
+### 重建字典
+repo 已附建好的 `backend/src/elens_backend/resources/dictionary.sqlite`。要重建時，下載 [ECDICT](https://github.com/skywind3000/ECDICT) 的 `ecdict.csv`：
+```bash
+uv run elens-build-dict --ecdict <ecdict.csv 路徑> --toeic <toeic-app 資料夾>
+```
+`--toeic` 可省略（只讀取，不會改 toeic-app）；省略時 KK 全部由 IPA 換算。
 
 ### 產生合成文字圖片
 ```bash
@@ -87,3 +124,16 @@ uv run elens-ml bmod-lines --root D:/datasets/bmod --list train.easy --count 360
 ```
 完整步驟與理由見 [ADR 0003](docs/adr/0003-real-photo-finetune.md)。
 資料集：Kišš, Hradiš, Kodym. *Brno Mobile OCR Dataset.* ICDAR 2019（僅用於非商業研究與展示）。
+
+## 已知限制
+- **只支援印刷體英文**：不做手寫、彎曲書頁、中文。照片要盡量拍正、拍清楚；嚴重失焦或手震時錯誤會明顯變多（見上方 hard 組成績）。
+- **大標題可能被切成兩行或併錯**：切行是用連通區塊與行高的經驗規則，字級差很多的標題和內文、或字距很寬的大寫標題比較容易出錯，可以在「修正文字」手動改。
+- **偶爾會黏字或拆字**：CRNN 沒有語言模型，單字之間的空白可能漏掉（例如 `Welook`）。
+- **KK 音標有一部分是近似值**：toeic-app 沒收錄的字由 IPA 自動換算，畫面會標「近似」。
+- **語音依瀏覽器與作業系統而定**：沒有英式語音的裝置會改用其他英文語音並提示。
+- **沒有登入、不存資料**：照片只在辨識時送到後端，不保存；開放區網時請只在信任的網路使用。
+
+## 資料來源與授權
+- 字典：[ECDICT](https://github.com/skywind3000/ECDICT)（MIT，授權全文見 `backend/src/elens_backend/resources/ECDICT-LICENSE.txt`），中文釋義以 OpenCC 轉為繁體。
+- B-MOD 資料集僅用於非商業研究與展示（引用見上）。
+- 合成訓練圖片使用本機字型產生，字型與產生的圖片不放進 repo。

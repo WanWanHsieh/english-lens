@@ -1,0 +1,296 @@
+<script setup lang="ts">
+import {
+  type GlobalThemeOverrides,
+  NAlert,
+  NButton,
+  NConfigProvider,
+  NPopconfirm,
+  NRadioButton,
+  NRadioGroup,
+  NSpin,
+  NTabPane,
+  NTabs,
+  zhTW,
+} from 'naive-ui'
+import { computed, ref, watch } from 'vue'
+
+import PagePreview from '@/components/PagePreview.vue'
+import ParagraphEditor from '@/components/ParagraphEditor.vue'
+import PhotoPicker from '@/components/PhotoPicker.vue'
+import ReaderControls from '@/components/ReaderControls.vue'
+import ReadingView, { type WordPick } from '@/components/ReadingView.vue'
+import WordCard from '@/components/WordCard.vue'
+import { useLookup } from '@/composables/useLookup'
+import { useRecognition } from '@/composables/useRecognition'
+import { useSpeech } from '@/composables/useSpeech'
+import { splitSentences } from '@/utils/sentences'
+
+const themeOverrides: GlobalThemeOverrides = {
+  common: {
+    primaryColor: '#1f5f5b',
+    primaryColorHover: '#2a7570',
+    primaryColorPressed: '#174845',
+    primaryColorSuppl: '#2a7570',
+    borderRadius: '10px',
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', 'Noto Sans TC', sans-serif",
+  },
+}
+
+const {
+  photoUrl,
+  engine,
+  status,
+  error,
+  result,
+  paragraphs,
+  edited,
+  selectPhoto,
+  run,
+  resetEdits,
+} = useRecognition()
+const activeParagraph = ref<number | null>(null)
+
+const sentences = computed(() => splitSentences(paragraphs.value))
+const speech = useSpeech(sentences)
+const { accent, rate, state: speechState, current: currentSentence } = speech
+const tab = ref<'read' | 'edit'>('read')
+
+const wordLookup = useLookup()
+const picked = ref<WordPick | null>(null)
+
+function pickWord(pick: WordPick) {
+  picked.value = pick
+  void wordLookup.open(pick.text)
+}
+
+function closeCard() {
+  picked.value = null
+  wordLookup.close()
+}
+
+function readFromPicked() {
+  if (picked.value) speech.play(picked.value.sentence)
+}
+
+// 文字改了或換照片：點到的位置已經對不上，收起查詢卡
+watch(sentences, closeCard)
+
+// 照片上標亮：滑鼠指著的段落優先，否則是正在念的那一段
+const highlightedParagraph = computed(() => {
+  if (activeParagraph.value !== null) return activeParagraph.value
+  const index = currentSentence.value
+  return index === null ? null : (sentences.value[index]?.paragraph ?? null)
+})
+
+// 新的辨識結果回到朗讀分頁；切去修正文字時先停止朗讀
+watch(result, () => {
+  tab.value = 'read'
+})
+watch(tab, (value) => {
+  if (value === 'edit') speech.stop()
+})
+
+const ENGINES = [
+  { value: 'crnn', label: '我的模型（CRNN）' },
+  { value: 'tesseract', label: 'Tesseract' },
+] as const
+</script>
+
+<template>
+  <NConfigProvider :theme-overrides="themeOverrides" :locale="zhTW">
+    <div class="page">
+      <header class="masthead">
+        <h1>English Lens</h1>
+        <p>拍一頁英文，用自己訓練的 CRNN 辨識，再整篇朗讀、點單字查意思。</p>
+      </header>
+
+      <section class="controls" aria-label="上傳與辨識">
+        <PhotoPicker :has-photo="photoUrl !== null" @select="selectPhoto" />
+        <div v-if="photoUrl" class="run">
+          <NRadioGroup v-model:value="engine" name="engine" size="small">
+            <NRadioButton v-for="item in ENGINES" :key="item.value" :value="item.value">
+              {{ item.label }}
+            </NRadioButton>
+          </NRadioGroup>
+          <!-- 手動修正過的文字會被新結果蓋掉：先確認 -->
+          <NPopconfirm
+            :disabled="!edited"
+            positive-text="重新辨識"
+            negative-text="取消"
+            @positive-click="run"
+          >
+            <template #trigger>
+              <NButton
+                type="primary"
+                round
+                :loading="status === 'loading'"
+                @click="edited || run()"
+              >
+                {{ result ? '重新辨識' : '開始辨識' }}
+              </NButton>
+            </template>
+            重新辨識會蓋掉你修改過的文字，確定嗎？
+          </NPopconfirm>
+        </div>
+      </section>
+
+      <NAlert v-if="error" type="error" :show-icon="false" class="alert">{{ error }}</NAlert>
+
+      <main v-if="photoUrl" class="workspace">
+        <NSpin :show="status === 'loading'" description="辨識中…整頁大約需要幾秒">
+          <PagePreview
+            :photo-url="photoUrl"
+            :result="result"
+            :active-paragraph="highlightedParagraph"
+            @hover="activeParagraph = $event"
+          />
+        </NSpin>
+        <div class="side">
+          <NTabs v-if="result" v-model:value="tab" type="line" animated>
+            <NTabPane name="read" tab="朗讀">
+              <NAlert v-if="!speech.supported" type="warning" :show-icon="false">
+                這個瀏覽器不支援朗讀，請改用 Chrome、Edge 或 Safari。
+              </NAlert>
+              <div v-else class="reader">
+                <ReaderControls
+                  v-model:accent="accent"
+                  v-model:rate="rate"
+                  :state="speechState"
+                  :voice-name="speech.voice.value?.name ?? null"
+                  :accent-fallback="speech.accentFallback.value"
+                  @toggle="speech.toggle"
+                  @stop="speech.stop"
+                />
+                <p v-if="sentences.length === 0" class="placeholder">沒有可以朗讀的文字。</p>
+                <WordCard
+                  v-if="picked"
+                  class="word-card"
+                  :word="picked.text"
+                  :status="wordLookup.status.value"
+                  :entry="wordLookup.entry.value"
+                  :error="wordLookup.error.value"
+                  :has-us="speech.hasAccent('en-US')"
+                  :has-uk="speech.hasAccent('en-GB')"
+                  @say="speech.sayWord(picked.text, $event)"
+                  @read-from="readFromPicked"
+                  @close="closeCard"
+                />
+                <ReadingView
+                  v-if="sentences.length > 0"
+                  :sentences="sentences"
+                  :current="currentSentence"
+                  :selected="picked"
+                  @select="speech.play"
+                  @word="pickWord"
+                  @keydown.esc="closeCard"
+                />
+              </div>
+            </NTabPane>
+            <NTabPane name="edit" tab="修正文字">
+              <ParagraphEditor
+                v-model="paragraphs"
+                :active-paragraph="activeParagraph"
+                :edited="edited"
+                :engine="result.engine"
+                @hover="activeParagraph = $event"
+                @reset="resetEdits"
+              />
+            </NTabPane>
+          </NTabs>
+          <p v-else class="placeholder">選好辨識引擎後按「開始辨識」，結果會出現在這裡。</p>
+        </div>
+      </main>
+    </div>
+  </NConfigProvider>
+</template>
+
+<style scoped>
+.page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 20px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.masthead h1 {
+  margin: 0;
+  font-family: var(--font-reading);
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--accent);
+}
+
+.masthead p {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.controls > :first-child:only-child {
+  flex: 1;
+}
+
+.run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.side {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+}
+
+.reader {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 查詢卡固定在側欄頂端，往下捲文章時還看得到 */
+.word-card {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.placeholder {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+@media (width <= 800px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .side {
+    position: static;
+    max-height: none;
+  }
+}
+</style>

@@ -1,0 +1,36 @@
+/* 紙本閱讀感：米白底、深青綠強調、念到的地方用螢光黃 */
+:root {
+  --bg: #f6f4ee;
+  --surface: #ffffff;
+  --ink: #23262b;
+  --ink-soft: #555a62;
+  --ink-muted: #8a8f97;
+  --line-strong: rgb(35 38 43 / 22%);
+
+  --accent: #1f5f5b;
+  --accent-tint: #e3efed;
+  --highlight: #ffe58a;
+  --highlight-strong: #e0a800;
+
+  --radius-md: 16px;
+  --radius-pill: 999px;
+
+  --font-reading: Georgia, 'Times New Roman', 'Noto Serif TC', serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    'Noto Sans TC',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
