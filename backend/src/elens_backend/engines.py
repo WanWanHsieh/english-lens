@@ -55,6 +55,21 @@ def _serialized(recognize: ImageRecognizer) -> ImageRecognizer:
     return wrapper
 
 
+def _with_pipe_as_i(recognize: ImageRecognizer) -> ImageRecognizer:
+    """Tesseract 常把單獨的 I 認成 |（`| want to see it!`）；英文內文幾乎不會出現單獨的 |。
+
+    只用在網站，不影響 README 成績表裡 Tesseract 的評估（那是 Tesseract 原本的輸出）。
+    """
+
+    def wrapper(images: Sequence[Image.Image]) -> list[str]:
+        return [
+            " ".join("I" if word == "|" else word for word in text.split(" "))
+            for text in recognize(images)
+        ]
+
+    return wrapper
+
+
 def default_engines(model_path: Path | None = None) -> Engines:
     """模型路徑可用環境變數 ELENS_MODEL_PATH 指定；Tesseract 依 TESSERACT_CMD、PATH 尋找。"""
     path = model_path or Path(os.environ.get("ELENS_MODEL_PATH", DEFAULT_MODEL_PATH))
@@ -70,6 +85,6 @@ def default_engines(model_path: Path | None = None) -> Engines:
         executable = find_tesseract()
         if executable is None:
             raise EngineUnavailableError("找不到 Tesseract，請安裝或設定 TESSERACT_CMD")
-        return tesseract_image_recognizer(executable)
+        return _with_pipe_as_i(tesseract_image_recognizer(executable))
 
     return Engines({"crnn": load_crnn, "tesseract": load_tesseract})

@@ -69,6 +69,49 @@ def test_correct_line_splits_glued_words_and_keeps_case_and_punctuation() -> Non
     assert correct_line(text, probs, lexicon) == "We look at it."
 
 
+def _torn(text: str, wrong: str, right: str, steps: int = 60) -> npt.NDArray[np.float64]:
+    """模型輸出 text，但在 wrong 字元的位置也給 right 不低的機率（細長筆畫看不太清楚）。"""
+    logits = np.zeros((steps, NUM_CLASSES))
+    path = [index for label in encode(text) for index in (label, BLANK_INDEX)]
+    path += [BLANK_INDEX] * (steps - len(path))
+    for t, index in enumerate(path):
+        logits[t, index] = 8.0
+    (wrong_label,), (right_label,) = encode(wrong), encode(right)
+    for t, index in enumerate(path):
+        if index == wrong_label:
+            logits[t, right_label] = 7.0
+    return log_softmax(logits)
+
+
+@pytest.mark.parametrize(
+    ("text", "wrong", "expected"),
+    [
+        ("Cheesel", "l", "Cheese!"),
+        ("Wow, you look greatl", "l", "Wow, you look great!"),
+        ("[ want to see it", "[", "I want to see it"),
+        ("l want to see it", "l", "I want to see it"),
+    ],
+)
+def test_correct_line_fixes_bangs_and_i_read_as_thin_strokes(
+    text: str, wrong: str, expected: str
+) -> None:
+    lexicon = Lexicon.from_words(
+        ["cheese", "wow", "you", "look", "great", "want", "to", "see", "it"]
+    )
+    right = "I" if expected.startswith("I ") else "!"
+    assert correct_line(text, _torn(text, wrong, right), lexicon) == expected
+
+
+def test_correct_line_keeps_real_words_ending_in_l() -> None:
+    lexicon = Lexicon.from_words(["will", "see", "daniel"])
+    for text in ("I will see", "Daniel", "Pascal"):  # Pascal：不在表裡，去掉 l 也不是單字
+        probs = _torn(text, "l", "!")
+        assert correct_line(text, probs, lexicon) == text
+    # 字母後面的 1（圖號、腳註上標）不當成 !
+    figure = Lexicon.from_words(["see", "figure"])
+    assert correct_line("see Figure1", _torn("see Figure1", "1", "!"), figure) == "see Figure1"
+
+
 def _brute_force(probs: npt.NDArray[np.float64], target: list[int], alphabet: list[int]) -> float:
     total = 0.0
     for seq in itertools.product(alphabet, repeat=probs.shape[0]):

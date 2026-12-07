@@ -30,6 +30,10 @@ _MAX_LENGTH = 24
 _SINGLE_LETTER_WORDS = frozenset({"a", "i"})
 # 最差情況的上限：每個候選都要重算一次整行 CTC（約 1 ms），模糊或亂碼的行可能有上百個候選
 MAX_EVALUATIONS_PER_LINE = 200
+# 字尾的這些常是 ! 認錯。] 不算：模型常把左括號認成 (，看不出 [chars] 是成對的括號；
+# 字母後面的 1 也不算：Figure1、page1、腳註上標的 end1 是正常的
+_LOOKS_LIKE_BANG = frozenset("lI")
+_LOOKS_LIKE_I = frozenset({"[", "l"})  # 單獨一個時常是 I 認錯（| 不在 CRNN 字元集）
 _TOKEN = re.compile(r"^([^A-Za-z]*)([A-Za-z][A-Za-z'-]*[A-Za-z]|[A-Za-z])([^A-Za-z]*)$")
 
 
@@ -138,6 +142,24 @@ def _needs_fix(token: str, lexicon: Lexicon) -> bool:
     )
 
 
+def _lookalike_candidates(token: str, lexicon: Lexicon) -> list[str]:
+    """細長筆畫認錯的候選（整個 token）：`!` 常被認成 l、I，單獨的 I 常被認成 [、l。
+
+    Cheesel → Cheese!、`[ want` → `I want`。一樣要經過 CTC 重新評分才會換。
+    """
+    if token in _LOOKS_LIKE_I:
+        return ["I"]
+    match = _TOKEN.match(token)
+    if not match:
+        return []
+    before, core, after = match.groups()
+    if len(core) >= 2 and core[-1] in _LOOKS_LIKE_BANG and core not in lexicon:  # Cheesel
+        stem = core[:-1]
+        if stem in lexicon and (len(stem) > 1 or stem.lower() in _SINGLE_LETTER_WORDS):
+            return [f"{before}{stem}!{after}"]
+    return []
+
+
 def correct_line(
     text: str,
     log_probs: npt.NDArray[np.float64],
@@ -147,9 +169,12 @@ def correct_line(
     """逐字檢查不在單字表的字，候選換進整行重新算 CTC 分數，夠好才換。
 
     行尾以連字號結尾的字（換行斷字，例如 `exam-`）不修，留給段落接回時處理。
+    `!` 和 I 認成 l、[ 這類細長筆畫的錯也一起試（見 `_lookalike_candidates`）。
     """
     tokens = text.split(" ")
-    if not any(_needs_fix(token, lexicon) for token in tokens):
+    if not any(
+        _needs_fix(token, lexicon) or _lookalike_candidates(token, lexicon) for token in tokens
+    ):
         return text
     current = ctc_log_likelihood(log_probs, text)
     if current == float("-inf"):
@@ -157,19 +182,22 @@ def correct_line(
     budget = MAX_EVALUATIONS_PER_LINE
     # 從後面往前修：拆字（Welook → We look）只會影響後面的位置，前面的索引不變
     for index in reversed(range(len(tokens))):
+        words = _lookalike_candidates(tokens[index], lexicon)
         match = _TOKEN.match(tokens[index])
-        if not match:
-            continue
-        before, core, after = match.groups()
-        if not _needs_fix(tokens[index], lexicon):
+        if match and _needs_fix(tokens[index], lexicon):
+            before, core, after = match.groups()
+            # 排序：結果可重現
+            words += [
+                before + _match_case(c, core) + after
+                for c in sorted(lexicon.candidates(core.lower()))
+            ]
+        if not words:
             continue
         best_text, best_score = None, current  # 候選要加上 bonus 後勝過原文
-        candidates = sorted(lexicon.candidates(core.lower()))  # 排序：結果可重現
-        if len(candidates) > budget:
+        if len(words) > budget:
             break  # 預算用完：剩下的字（越往前）保持原樣
-        budget -= len(candidates)
-        for candidate in candidates:
-            word = before + _match_case(candidate, core) + after
+        budget -= len(words)
+        for word in words:
             trial = " ".join([*tokens[:index], word, *tokens[index + 1 :]])
             score = ctc_log_likelihood(log_probs, trial)
             if score + bonus > best_score:

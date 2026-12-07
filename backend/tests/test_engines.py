@@ -49,3 +49,12 @@ def test_failed_load_can_be_retried() -> None:
     with pytest.raises(EngineUnavailableError):
         engines.get("flaky")
     assert engines.get("flaky") is _blank
+
+
+def test_tesseract_pipe_alone_becomes_i() -> None:
+    from elens_backend.engines import _with_pipe_as_i
+
+    def fake(images: Sequence[Image.Image]) -> list[str]:
+        return ["| want to see it!", "a|b stays", ""]
+
+    assert _with_pipe_as_i(fake)([]) == ["I want to see it!", "a|b stays", ""]
