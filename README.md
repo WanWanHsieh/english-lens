@@ -161,29 +161,37 @@ uv run elens-ml bmod-lines --root D:/datasets/bmod --list train.easy --count 360
 資料集：Kišš, Hradiš, Kodym. *Brno Mobile OCR Dataset.* ICDAR 2019（僅用於非商業研究與展示）。
 
 ## 部署（Hugging Face Spaces＋Render，免費方案）
-手機用要 HTTPS（相機與加到主畫面都需要），所以後端放 Hugging Face Spaces（Docker、免費 CPU），前端放 Render 靜態網站。
+手機用要 HTTPS（相機與加到主畫面都需要），所以後端放 Hugging Face Spaces，前端放 Render 靜態網站。
+目前的後端：<https://olive0225-english-lens.hf.space>（健康檢查 `/api/health`）。
 
-**後端（Hugging Face Space）**
-1. 在 Hugging Face 建一個 Space：SDK 選 Docker、Blank、公開（前端要能直接呼叫）。
-2. 把 Space clone 下來，用腳本把程式和模型組進去（模型約 110 MB，用 Git LFS 上傳）：
+**後端（Hugging Face Space，Gradio SDK）**
+Docker SDK 的 Space 要付費，所以用免費的 Gradio SDK：`deploy/hf-space-gradio/app.py` 把原本的 FastAPI 後端掛在 Gradio 底下，`/api/...` 不變。
+1. 在 Hugging Face 建一個 Space：SDK 選 Gradio、Blank、公開；硬體能選 CPU Basic 就選，不行就用 ZeroGPU。
+2. 建一個 Write 權限的 token（推送時當密碼用），把 Space clone 下來，用腳本把程式和模型組進去（模型約 110 MB，用 Git LFS 上傳）：
    ```bash
-   git clone https://huggingface.co/spaces/<帳號>/english-lens D:/english-lens/hf-space
-   uv run python deploy/build_hf_space.py --out D:/english-lens/hf-space --translate-model <翻譯模型資料夾>
-   cd D:/english-lens/hf-space && git lfs install && git add -A && git commit -m "deploy" && git push
+   git clone https://huggingface.co/spaces/<帳號>/english-lens D:/english-lens/hf-space-gradio
+   uv run python deploy/build_hf_space.py --out D:/english-lens/hf-space-gradio --translate-model <翻譯模型資料夾>
+   cd D:/english-lens/hf-space-gradio && git lfs install --local && git add -A && git commit -m "deploy" && git push
    ```
-3. Space 的 Settings → Variables 加 `ELENS_CORS_ORIGINS`＝前端網址（例如 `https://english-lens.onrender.com`，多個用逗號分隔）。
-4. 建置完成後打開 `https://<帳號>-english-lens.hf.space/api/health` 應回 `{"status":"ok"}`。
+   腳本會沿用 Space 原本 README 的 Gradio 版本（`sdk_version`）。
+3. 建置完成後打開 `https://<帳號>-english-lens.hf.space/api/health` 應回 `{"status":"ok"}`。
 
-Space 用的 Dockerfile 在 `deploy/hf-space/`：模型直接放進映像、port 7860，並開啟後端限流（`ELENS_RATE_LIMIT=1`，數字和 nginx 一致：辨識每分鐘 10 次、拉正與翻譯 20 次；`ELENS_TRUSTED_PROXY_HOPS=1` 表示從 `X-Forwarded-For` 右邊數來第 1 個是使用者 IP）。
+注意事項：
+- HF 的 Gradio 環境 Python 比本機舊，所以 `deploy/hf-space-gradio/requirements.txt` 不鎖版本（用 `tensorflow-cpu`），和本機 `uv.lock` 的版本不同。
+- HF 預設開 Gradio 的伺服器端渲染（SSR），會多起一個 Node 伺服器佔用 7860；`app.py` 把它關掉，API 才能用 7860。
+- ZeroGPU 要求程式裡至少有一個 `@spaces.GPU` 函式，`app.py` 放了一個不會被呼叫的；辨識只用 CPU。
+- 後端限流（`ELENS_RATE_LIMIT=1`，和 nginx 一樣：辨識每分鐘 10 次、拉正與翻譯 20 次）。`ELENS_TRUSTED_PROXY_HOPS=1` 表示從 `X-Forwarded-For` 右邊數來第 1 個是使用者 IP。
+- 跨網域：HF 的代理本身就會回 `Access-Control-Allow-Origin`；`ELENS_CORS_ORIGINS`（Space 的 Settings → Variables）可以再加上後端自己的設定。
+- `deploy/hf-space/` 是 Docker SDK 版（付費方案用）：`build_hf_space.py --kind docker`。
 
 **前端（Render）**
 1. Render → New → Blueprint，選這個 GitHub repo，會讀根目錄的 `render.yaml`。
-2. 填 `VITE_API_BASE_URL`＝`https://<帳號>-english-lens.hf.space/api`。之後 push 到 main 會自動重新部署。
-3. 安全標頭的 `connect-src` 允許 `https://*.hf.space`；後端換到別處時要一起改。
+2. 填 `VITE_API_BASE_URL`＝`https://olive0225-english-lens.hf.space/api`。之後 push 到 main 會自動重新部署。
+3. 安全標頭的 `connect-src` 只允許這個 Space；後端換網址時要一起改 `render.yaml`。
 
 **免費方案的限制**
 - Hugging Face 免費 Space 閒置約 48 小時會睡著，下次打開要等它醒來（約一兩分鐘），期間前端會顯示「連不上伺服器」。
-- 免費 CPU 只有 2 核，辨識比本機慢；後端同時最多處理 2 頁。
+- 實測（2026-12-07）：一頁辨識約 5 秒、翻譯一段約 1 秒；後端同時最多處理 2 頁。
 
 ## 已知限制
 - **只支援印刷體英文**：不做手寫、彎曲書頁、中文。照片要盡量拍正、拍清楚；嚴重失焦或手震時錯誤會明顯變多（見上方 hard 組成績）。

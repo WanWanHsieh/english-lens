@@ -4,6 +4,10 @@
     uv run python deploy/build_hf_space.py --out D:/english-lens/hf-space \
         --translate-model D:/english-lens/models/opus-mt-en-zh-ct2
 
+--kind gradio（預設）：免費的 Gradio SDK Space，FastAPI 掛在 Gradio 底下（deploy/hf-space-gradio）。
+--kind docker：Docker SDK Space（要付費，deploy/hf-space）。
+Gradio 的 sdk_version 沿用 --out 裡 Space 原本 README.md 寫的版本，或用 --sdk-version 指定。
+
 --out 可以是 Space 的 git clone：.git 會保留，其他內容整個換成這次產生的。
 為了不誤刪別的資料夾，--out 必須是空的、不存在，或是之前由這個腳本產生的（有標記檔）。
 """
@@ -11,12 +15,13 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TEMPLATE = ROOT / "deploy" / "hf-space"
+TEMPLATES = {"docker": ROOT / "deploy" / "hf-space", "gradio": ROOT / "deploy" / "hf-space-gradio"}
 MARKER = ".elens-hf-space"
 KEEP = {".git", MARKER}
 # 新建的 Space clone 下來就有這兩個檔，反正會被換成範本，不算「別的檔案」
@@ -55,7 +60,27 @@ def _clear(out: Path) -> None:
             entry.unlink()
 
 
-def build(out: Path, model: Path, translate_model: Path) -> None:
+def _existing_sdk_version(out: Path) -> str | None:
+    readme = out / "README.md"
+    if not readme.is_file():
+        return None
+    match = re.search(r"^sdk_version:\s*(\S+)\s*$", readme.read_text(encoding="utf-8"), re.M)
+    return match.group(1).strip("\"'") if match else None
+
+
+def build(
+    out: Path,
+    model: Path,
+    translate_model: Path,
+    *,
+    kind: str = "gradio",
+    sdk_version: str | None = None,
+) -> None:
+    template = TEMPLATES[kind]
+    if kind == "gradio":
+        sdk_version = sdk_version or _existing_sdk_version(out)
+        if not sdk_version or not re.fullmatch(r"[0-9][0-9A-Za-z.+-]*", sdk_version):
+            sys.exit("請用 --sdk-version 指定 Gradio 版本（或先把 Space clone 到 --out）")
     if not model.is_file():
         sys.exit(f"找不到 CRNN 模型：{model}")
     missing = [name for name in TRANSLATE_FILES if not (translate_model / name).is_file()]
@@ -65,10 +90,15 @@ def build(out: Path, model: Path, translate_model: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     _clear(out)
 
-    for name in ("Dockerfile", "README.md", ".gitattributes"):
-        shutil.copy2(TEMPLATE / name, out / name)
-    for name in ("pyproject.toml", "uv.lock"):
-        shutil.copy2(ROOT / name, out / name)
+    for entry in template.iterdir():
+        shutil.copy2(entry, out / entry.name)
+    if kind == "gradio":
+        readme = out / "README.md"
+        text = readme.read_text(encoding="utf-8").replace("{{SDK_VERSION}}", str(sdk_version))
+        readme.write_text(text, encoding="utf-8")
+    else:  # Docker 版用 uv sync 安裝，需要 workspace 設定與 lock 檔
+        for name in ("pyproject.toml", "uv.lock"):
+            shutil.copy2(ROOT / name, out / name)
     for package in ("ml", "backend"):
         (out / package).mkdir()
         shutil.copy2(ROOT / package / "pyproject.toml", out / package / "pyproject.toml")
@@ -93,8 +123,16 @@ def main() -> None:
     parser.add_argument(
         "--translate-model", type=Path, default=ROOT / "models" / "opus-mt-en-zh-ct2"
     )
+    parser.add_argument("--kind", choices=sorted(TEMPLATES), default="gradio")
+    parser.add_argument("--sdk-version", help="Gradio 版本，例如 5.49.1")
     args = parser.parse_args()
-    build(args.out.resolve(), args.model.resolve(), args.translate_model.resolve())
+    build(
+        args.out.resolve(),
+        args.model.resolve(),
+        args.translate_model.resolve(),
+        kind=args.kind,
+        sdk_version=args.sdk_version,
+    )
 
 
 if __name__ == "__main__":

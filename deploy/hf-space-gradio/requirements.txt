@@ -1,0 +1,10 @@
+# HF 的 Gradio／ZeroGPU 環境用的 Python 比本機（3.14）舊，所以不鎖版本，讓 pip 挑該版本能裝的。
+# 本機開發的版本以 uv.lock 為準；fastapi、uvicorn 用 Gradio 帶的版本，避免衝突
+tensorflow-cpu>=2.16
+numpy
+pillow
+ctranslate2>=4
+opencc-python-reimplemented
+opencv-python-headless
+sentencepiece
+python-multipart
