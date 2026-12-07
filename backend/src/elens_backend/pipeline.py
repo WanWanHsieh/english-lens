@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -54,13 +55,16 @@ class PageResult:
         return "\n\n".join(self.paragraphs)
 
 
-def load_page(data: bytes) -> Image.Image:
-    """讀取上傳的圖片：依 EXIF 轉正、轉灰階。先看尺寸再解碼，避免超大圖片吃光記憶體。"""
+def load_page(data: bytes, mode: Literal["L", "RGB"] = "L") -> Image.Image:
+    """讀取上傳的圖片：依 EXIF 轉正、轉成 `mode`（預設灰階）。
+
+    先看尺寸再解碼，避免超大圖片吃光記憶體。
+    """
     try:
         with Image.open(io.BytesIO(data), formats=ALLOWED_FORMATS) as opened:
             if opened.width * opened.height > MAX_PIXELS:
                 raise ImageTooLargeError(_TOO_LARGE)
-            return ImageOps.exif_transpose(opened).convert("L")
+            return ImageOps.exif_transpose(opened).convert(mode)
     except Image.DecompressionBombError as error:  # Pillow 自己的上限（約 1.8 億像素）
         raise ImageTooLargeError(_TOO_LARGE) from error
     except (UnidentifiedImageError, OSError, ValueError) as error:

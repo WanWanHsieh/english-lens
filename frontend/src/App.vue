@@ -41,6 +41,9 @@ const themeOverrides: GlobalThemeOverrides = {
 
 const {
   photoUrl,
+  flattenStatus,
+  showingFlattened,
+  setUseFlattened,
   engine,
   regions,
   allColumns,
@@ -178,16 +181,31 @@ const ENGINES = [
       <NAlert v-if="error" type="error" :show-icon="false" class="alert">{{ error }}</NAlert>
 
       <main v-if="photoUrl" class="workspace">
-        <NSpin :show="status === 'loading'" description="辨識中…整頁大約需要幾秒">
-          <PagePreview
-            v-model:regions="regions"
-            :photo-url="photoUrl"
-            :result="result"
-            :active-paragraph="highlightedParagraph"
-            :drawing="drawing"
-            @hover="activeParagraph = $event"
-          />
-        </NSpin>
+        <div class="photo-column">
+          <p class="page-note" role="status">
+            <template v-if="flattenStatus === 'loading'">正在找書頁並拉正…</template>
+            <template v-else-if="flattenStatus === 'flattened'">
+              {{ showingFlattened ? '已自動拉正書頁' : '目前用原圖' }}
+              <NButton size="tiny" quaternary @click="setUseFlattened(!showingFlattened)">
+                {{ showingFlattened ? '改用原圖' : '改用拉正後的圖' }}
+              </NButton>
+            </template>
+            <template v-else-if="flattenStatus === 'not-found'"
+              >沒找到書頁的四個角，用原圖辨識</template
+            >
+            <template v-else-if="flattenStatus === 'error'">拉正失敗，用原圖辨識</template>
+          </p>
+          <NSpin :show="status === 'loading'" description="辨識中…整頁大約需要幾秒">
+            <PagePreview
+              v-model:regions="regions"
+              :photo-url="photoUrl"
+              :result="result"
+              :active-paragraph="highlightedParagraph"
+              :drawing="drawing"
+              @hover="activeParagraph = $event"
+            />
+          </NSpin>
+        </div>
         <div class="side">
           <NTabs v-if="result" v-model:value="tab" type="line" animated>
             <NTabPane name="read" tab="朗讀">
@@ -308,6 +326,23 @@ const ENGINES = [
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.photo-column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.page-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
 }
 
 .workspace {

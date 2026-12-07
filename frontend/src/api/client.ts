@@ -71,6 +71,25 @@ export async function lookup(word: string, signal?: AbortSignal): Promise<Lookup
   }
 }
 
+/** 找出照片裡的書頁並拉正；找不到書頁回傳 null（請用原圖） */
+export async function flattenPage(image: Blob, signal?: AbortSignal): Promise<Blob | null> {
+  const form = new FormData()
+  form.append('file', image, image instanceof File ? image.name : 'page.jpg')
+  let response: Response
+  try {
+    response = await fetch(`${BASE_URL}/flatten`, { method: 'POST', body: form, signal })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err
+    throw new ApiError('連不上伺服器，請確認後端已經啟動。', 0)
+  }
+  if (response.status === 204) return null
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null)
+    throw new ApiError(detailOf(body) ?? '服務暫時無法使用，請稍後再試。', response.status)
+  }
+  return response.blob()
+}
+
 /** 一段英文翻成一段繁體中文 */
 export async function translate(paragraphs: string[], signal?: AbortSignal): Promise<string[]> {
   const body = await request<TranslateResponse>('/translate', {

@@ -2,23 +2,27 @@
 
 - POST /api/recognize：上傳一頁照片（可附框選範圍），回傳段落與每一行的位置和文字。
 - GET /api/lookup/{word}：查單字的音標、KK 與中文意思。
+- POST /api/flatten：找出照片裡的書頁並拉正，回傳 JPEG；找不到書頁回 204。
 - POST /api/translate：一段英文翻成一段繁體中文（離線模型）。
 """
 
 from __future__ import annotations
 
+import io
 import os
 import subprocess
 import threading
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Literal
 
+import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Path, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from elens_backend.dictionary import MAX_WORD_LENGTH, Dictionary
 from elens_backend.engines import EngineName, Engines, EngineUnavailableError, default_engines
+from elens_backend.flatten import find_page, flatten
 from elens_backend.pipeline import (
     ImageTooLargeError,
     InvalidImageError,
@@ -206,6 +210,34 @@ def create_app(
                 for line in result.lines
             ],
         )
+
+    @app.post(
+        "/api/flatten",
+        response_class=Response,
+        responses={
+            200: {"content": {"image/jpeg": {}}, "description": "拉正後的書頁"},
+            204: {"description": "沒找到書頁，請用原圖"},
+        },
+    )
+    def flatten_page(
+        file: Annotated[UploadFile, File(description="整頁照片（JPG／PNG）")],
+    ) -> Response:
+        data = file.file.read(MAX_UPLOAD_BYTES + 1)
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail=_TOO_LARGE_UPLOAD)
+        try:
+            with slots:
+                image = load_page(data, mode="RGB")
+                page = find_page(np.asarray(image.convert("L"), dtype=np.uint8))
+                if page is None:
+                    return Response(status_code=204)
+                buffer = io.BytesIO()
+                flatten(image, page).save(buffer, format="JPEG", quality=90)
+        except ImageTooLargeError as error:
+            raise HTTPException(status_code=413, detail=str(error)) from error
+        except InvalidImageError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        return Response(content=buffer.getvalue(), media_type="image/jpeg")
 
     @app.get("/api/lookup/{word}")
     def lookup(
