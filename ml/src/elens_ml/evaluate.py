@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from elens_ml.charset import normalize
+from elens_ml.lexicon import DEFAULT_BONUS, Lexicon, correct_line, log_softmax
 from elens_ml.metrics import character_error_rate, greedy_decode, word_error_rate
 from elens_ml.synth.dataset import LABELS_FILE, read_labels
 
@@ -78,8 +79,16 @@ def tesseract_recognizer(executable: Path, scale: int = 2, border: int = 10) -> 
     return _from_paths(tesseract_image_recognizer(executable, scale, border))
 
 
-def crnn_image_recognizer(model_path: Path, batch_size: int = 64) -> ImageRecognizer:
-    """載入訓練好的 CRNN；圖片用和訓練時相同的方式補白到固定寬度（太寬會壓窄）。"""
+def crnn_image_recognizer(
+    model_path: Path,
+    batch_size: int = 64,
+    lexicon: Lexicon | None = None,
+    bonus: float = DEFAULT_BONUS,
+) -> ImageRecognizer:
+    """載入訓練好的 CRNN；圖片用和訓練時相同的方式補白到固定寬度（太寬會壓窄）。
+
+    給 `lexicon` 時，貪婪解碼後再用單字表修正不在表裡的字（見 `elens_ml.lexicon`）。
+    """
     import keras
 
     from elens_ml.data import IMAGE_HEIGHT, TRAIN_WIDTH, prepare_image
@@ -92,16 +101,27 @@ def crnn_image_recognizer(model_path: Path, batch_size: int = 64) -> ImageRecogn
         batch = np.empty((len(images), IMAGE_HEIGHT, TRAIN_WIDTH, 1), dtype=np.uint8)
         for i, image in enumerate(images):
             batch[i, :, :, 0] = prepare_image(image)
-        logits = model.predict(batch, batch_size=batch_size, verbose=0)
+        logits = np.asarray(model.predict(batch, batch_size=batch_size, verbose=0))
         # 和 Tesseract 一樣整理空白，比較才公平
-        return [" ".join(text.split()) for text in greedy_decode(np.asarray(logits))]
+        texts = [" ".join(text.split()) for text in greedy_decode(logits)]
+        if lexicon is None:
+            return texts
+        return [
+            correct_line(text, log_softmax(line), lexicon, bonus)
+            for text, line in zip(texts, logits, strict=True)
+        ]
 
     return recognize
 
 
-def crnn_recognizer(model_path: Path, batch_size: int = 64) -> Recognizer:
+def crnn_recognizer(
+    model_path: Path,
+    batch_size: int = 64,
+    lexicon: Lexicon | None = None,
+    bonus: float = DEFAULT_BONUS,
+) -> Recognizer:
     """和 `crnn_image_recognizer` 相同，但輸入是圖片路徑。"""
-    return _from_paths(crnn_image_recognizer(model_path, batch_size))
+    return _from_paths(crnn_image_recognizer(model_path, batch_size, lexicon, bonus))
 
 
 def _from_paths(recognize_images: ImageRecognizer) -> Recognizer:

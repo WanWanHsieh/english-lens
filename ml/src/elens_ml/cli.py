@@ -42,6 +42,15 @@ def _build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--limit", type=int, default=None, help="只取前幾筆")
     evaluate.add_argument("--report", type=Path, default=None, help="逐行結果輸出成 TSV")
     evaluate.add_argument("--no-tesseract", action="store_true", help="只評估 CRNN")
+    evaluate.add_argument(
+        "--lexicon",
+        type=Path,
+        default=None,
+        help="字典檔（dictionary.sqlite）；給了就多評估「CRNN＋單字表修正」",
+    )
+    evaluate.add_argument(
+        "--bonus", type=float, default=None, help="單字表修正的加分（預設內建值）"
+    )
 
     real = commands.add_parser("real-lines", help="把真實照片切成一行一張，產生草稿答案與校對頁")
     real.add_argument("--photos", type=Path, default=Path("data/real/raw"), help="照片資料夾")
@@ -113,6 +122,14 @@ def _run_evaluate(args: argparse.Namespace) -> None:
     results: list[EngineResult] = [
         evaluate_engine("crnn", crnn_recognizer(args.model), paths, references)
     ]
+    if args.bonus is not None and args.lexicon is None:
+        raise SystemExit("--bonus 要和 --lexicon 一起用")
+    if args.lexicon is not None:
+        from elens_ml.lexicon import DEFAULT_BONUS, load_lexicon
+
+        bonus = DEFAULT_BONUS if args.bonus is None else args.bonus
+        recognizer = crnn_recognizer(args.model, lexicon=load_lexicon(args.lexicon), bonus=bonus)
+        results.append(evaluate_engine("crnn+lexicon", recognizer, paths, references))
     if not args.no_tesseract:
         executable = find_tesseract()
         if executable is None:

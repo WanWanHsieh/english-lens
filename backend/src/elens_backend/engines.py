@@ -10,12 +10,14 @@ from typing import Literal
 
 from PIL import Image
 
+from elens_backend.dictionary import DEFAULT_DICTIONARY
 from elens_ml.evaluate import (
     ImageRecognizer,
     crnn_image_recognizer,
     find_tesseract,
     tesseract_image_recognizer,
 )
+from elens_ml.lexicon import load_lexicon
 
 EngineName = Literal["crnn", "tesseract"]
 DEFAULT_MODEL_PATH = Path("models/crnn-bmod.keras")
@@ -60,7 +62,9 @@ def default_engines(model_path: Path | None = None) -> Engines:
     def load_crnn() -> ImageRecognizer:
         if not path.is_file():
             raise EngineUnavailableError(f"找不到模型檔 {path}")
-        return _serialized(crnn_image_recognizer(path))
+        # 用查字的同一份字典當單字表修正辨識結果（黏字、錯一個字母）；字典還沒建就只用貪婪解碼
+        lexicon = load_lexicon(DEFAULT_DICTIONARY) if DEFAULT_DICTIONARY.is_file() else None
+        return _serialized(crnn_image_recognizer(path, lexicon=lexicon))
 
     def load_tesseract() -> ImageRecognizer:
         executable = find_tesseract()
