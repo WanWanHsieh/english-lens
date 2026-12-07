@@ -89,11 +89,13 @@ def recognize_page(
     regions: Sequence[LineBox] = (),
     all_columns: bool = False,
     masker: TextMasker | None = None,
+    line_breaks: bool = False,
 ) -> PageResult:
     """辨識整頁或指定的框。
 
     有框時依框的順序逐框切行，每個框各自分段、框內保留所有欄；沒框就切整頁，
     `all_columns` 決定只留主欄還是所有欄。座標一律換回整張圖的座標。
+    `line_breaks`：依原書斷行，每一行自成一段（不依行距分段，行尾連字號也不接回）。
     `masker`：文字偵測模型；給了就先找出文字範圍，範圍外的筆畫不參與切行（框內各自偵測）。
     """
     gray = page.convert("L")
@@ -122,7 +124,10 @@ def recognize_page(
         group_of = [0] * len(found.boxes)
         for column in sorted({found.column_of(i) for i in range(len(found.boxes))}):
             members = [i for i in range(len(found.boxes)) if found.column_of(i) == column]
-            labels = group_paragraphs([found.boxes[i] for i in members])
+            if line_breaks:  # 依原書斷行：每一行自成一段（對話、童書、詩）
+                labels = list(range(len(members)))
+            else:
+                labels = group_paragraphs([found.boxes[i] for i in members])
             for i, label in zip(members, labels, strict=True):
                 group_of[i] = next_group + label
             next_group += max(labels) + 1

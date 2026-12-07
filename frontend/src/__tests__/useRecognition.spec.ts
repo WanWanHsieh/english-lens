@@ -75,7 +75,7 @@ describe('useRecognition', () => {
     expect(state.paragraphs.value).toEqual(['Hello world', 'Second'])
   })
 
-  it('sends regions and the all-columns flag only when set', async () => {
+  it('sends regions, all-columns and line-breaks flags only when set', async () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse(RESPONSE)))
     vi.stubGlobal('fetch', withFlatten(fetchMock))
     const { state } = setup()
@@ -85,8 +85,10 @@ describe('useRecognition', () => {
     let form = (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as FormData
     expect(form.has('regions')).toBe(false)
     expect(form.has('all_columns')).toBe(false)
+    expect(form.has('line_breaks')).toBe(false)
 
     state.allColumns.value = true
+    state.lineBreaks.value = true
     state.regions.value = [{ left: 1, top: 2, width: 30, height: 40 }]
     await state.run()
     form = (fetchMock.mock.calls[1] as [string, RequestInit])[1].body as FormData
@@ -94,6 +96,7 @@ describe('useRecognition', () => {
       { left: 1, top: 2, width: 30, height: 40 },
     ])
     expect(form.get('all_columns')).toBe('true')
+    expect(form.get('line_breaks')).toBe('true')
 
     state.selectPhoto(photo)
     expect(state.regions.value).toEqual([])

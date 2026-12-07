@@ -227,6 +227,9 @@ def create_app(
         all_columns: Annotated[
             bool, Form(description="整張辨識時保留所有欄（預設只留主欄）")
         ] = False,
+        line_breaks: Annotated[
+            bool, Form(description="依原書斷行：每一行自成一段（預設依行距分段）")
+        ] = False,
     ) -> RecognizeResponse:
         areas = _parse_regions(regions)
         data = file.file.read(MAX_UPLOAD_BYTES + 1)
@@ -241,6 +244,7 @@ def create_app(
                     regions=areas,
                     all_columns=all_columns,
                     masker=text_masker,
+                    line_breaks=line_breaks,
                 )
         except ImageTooLargeError as error:
             raise HTTPException(status_code=413, detail=str(error)) from error

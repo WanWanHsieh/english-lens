@@ -47,6 +47,8 @@ export interface RecognizeOptions {
   regions?: readonly Box[]
   /** 整張辨識時保留所有欄（預設只留主欄） */
   allColumns?: boolean
+  /** 依原書斷行：每一行自成一段（預設依行距分段） */
+  lineBreaks?: boolean
 }
 
 export function recognize(
@@ -62,6 +64,7 @@ export function recognize(
     form.append('regions', JSON.stringify(options.regions))
   }
   if (options.allColumns) form.append('all_columns', 'true')
+  if (options.lineBreaks) form.append('line_breaks', 'true')
   return request<RecognizeResponse>('/recognize', { method: 'POST', body: form, signal })
 }
 

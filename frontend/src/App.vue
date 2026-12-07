@@ -47,6 +47,7 @@ const {
   engine,
   regions,
   allColumns,
+  lineBreaks,
   status,
   error,
   result,
@@ -149,6 +150,10 @@ const ENGINES = [
               :title="regions.length > 0 ? '有框時，框內的文字全部辨識' : undefined"
             >
               辨識所有欄
+            </NCheckbox>
+            <!-- 對話、童書、詩：每一行自成一段，朗讀與翻譯也逐行 -->
+            <NCheckbox v-model:checked="lineBreaks" title="每一行自成一段，翻譯也逐行對照">
+              依原書斷行
             </NCheckbox>
           </div>
           <NRadioGroup v-model:value="engine" name="engine" size="small">

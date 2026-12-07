@@ -29,6 +29,8 @@ export function useRecognition() {
   const regions = ref<Box[]>([])
   /** 沒框時辨識所有欄；預設只留主欄 */
   const allColumns = ref(false)
+  /** 依原書斷行：每一行自成一段（對話、童書、詩）；預設依行距分段 */
+  const lineBreaks = ref(false)
   const status = ref<RecognitionStatus>('idle')
   const error = ref<string | null>(null)
   const result = shallowRef<RecognizeResponse | null>(null)
@@ -132,7 +134,7 @@ export function useRecognition() {
       const response = await recognize(
         file,
         engine.value,
-        { regions: regions.value, allColumns: allColumns.value },
+        { regions: regions.value, allColumns: allColumns.value, lineBreaks: lineBreaks.value },
         current.signal,
       )
       // 期間換了照片或重新辨識：丟掉舊結果（回應已收到才 abort 也要擋）
@@ -167,6 +169,7 @@ export function useRecognition() {
     engine,
     regions,
     allColumns,
+    lineBreaks,
     status,
     error,
     result,

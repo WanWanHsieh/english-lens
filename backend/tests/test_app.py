@@ -58,6 +58,21 @@ def test_recognize_returns_paragraphs_and_lines(client: TestClient, make_page: P
     assert set(body["lines"][0]["box"]) == {"left", "top", "width", "height"}
 
 
+def test_recognize_line_breaks_makes_each_line_a_paragraph(
+    client: TestClient, make_page: PageMaker
+) -> None:
+    page = _png(make_page([["One line", "Two line"], ["Three"]]))
+    response = client.post(
+        "/api/recognize",
+        files={"file": ("page.png", page, "image/png")},
+        data={"line_breaks": "true"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["paragraphs"] == ["line 0", "line 1", "line 2"]
+    assert [line["paragraph"] for line in body["lines"]] == [0, 1, 2]
+
+
 def test_recognize_reads_only_the_given_regions(client: TestClient, make_page: PageMaker) -> None:
     page = _png(make_page([["One line", "Two line"], ["Three"]]))
     # make_page：第一行在 y=60，第三行在 y=60+45*2+50=200

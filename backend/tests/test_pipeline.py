@@ -41,6 +41,16 @@ def test_recognize_page_joins_lines_into_paragraphs(make_page: PageMaker) -> Non
     assert [line.text for line in result.lines] == answers
 
 
+def test_line_breaks_keeps_each_book_line_as_its_own_paragraph(make_page: PageMaker) -> None:
+    # 行距都一樣的對話頁：預設會併成一段，依原書斷行時每行一段（連字號也不接回）
+    page = make_page([["Want to take some pictures?", "The camera is on.", "Come on! Smile-"]])
+    answers = ["Want to take some pictures?", "The camera is on.", "Come on! Smile-"]
+    result = recognize_page(page, lambda images: answers, line_breaks=True)
+    assert result.paragraphs == answers
+    assert [line.paragraph for line in result.lines] == [0, 1, 2]
+    assert len(recognize_page(page, lambda images: answers).paragraphs) == 1
+
+
 def test_recognize_page_with_no_text_skips_recognizer() -> None:
     def never(images: Sequence[Image.Image]) -> list[str]:
         raise AssertionError("沒有行就不該呼叫辨識")
@@ -102,6 +112,17 @@ def test_all_columns_keeps_columns_as_separate_paragraphs() -> None:
     result = recognize_page(_two_columns(), _numbered, all_columns=True)
     assert result.paragraphs == ["w0 w1 w2", "w3 w4 w5"]
     assert all(line.box.left > 600 for line in result.lines[3:])
+
+
+def test_line_breaks_numbers_lines_across_columns_and_regions() -> None:
+    expected = [f"w{i}" for i in range(6)]
+    result = recognize_page(_two_columns(), _numbered, all_columns=True, line_breaks=True)
+    assert result.paragraphs == expected
+    assert [line.paragraph for line in result.lines] == list(range(6))
+    right, left = LineBox(650, 30, 500, 200), LineBox(20, 30, 500, 200)
+    boxed = recognize_page(_two_columns(), _numbered, regions=[right, left], line_breaks=True)
+    assert boxed.paragraphs == expected
+    assert all(line.box.left > 600 for line in boxed.lines[:3])
 
 
 def test_regions_are_read_in_the_given_order_with_page_coordinates() -> None:
