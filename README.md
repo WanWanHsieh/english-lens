@@ -165,7 +165,7 @@ uv run elens-ml bmod-lines --root D:/datasets/bmod --list train.easy --count 360
 目前的後端：<https://olive0225-english-lens.hf.space>（健康檢查 `/api/health`）。
 
 **後端（Hugging Face Space，Gradio SDK）**
-Docker SDK 的 Space 要付費，所以用免費的 Gradio SDK：`deploy/hf-space-gradio/app.py` 把原本的 FastAPI 後端掛在 Gradio 底下，`/api/...` 不變。
+Docker SDK 的 Space 要付費，所以用免費的 Gradio SDK：`deploy/hf-space-gradio/app.py` 直接用 uvicorn 跑原本的 FastAPI 後端，`/api/...` 不變。
 1. 在 Hugging Face 建一個 Space：SDK 選 Gradio、Blank、公開；硬體能選 CPU Basic 就選，不行就用 ZeroGPU。
 2. 建一個 Write 權限的 token（推送時當密碼用），把 Space clone 下來，用腳本把程式和模型組進去（模型約 110 MB，用 Git LFS 上傳）：
    ```bash
@@ -177,9 +177,9 @@ Docker SDK 的 Space 要付費，所以用免費的 Gradio SDK：`deploy/hf-spac
 3. 建置完成後打開 `https://<帳號>-english-lens.hf.space/api/health` 應回 `{"status":"ok"}`。
 
 注意事項：
-- HF 的 Gradio 環境 Python 比本機舊，所以 `deploy/hf-space-gradio/requirements.txt` 不鎖版本（用 `tensorflow-cpu`），和本機 `uv.lock` 的版本不同；後端與 ml 的程式要維持能在 Python 3.10～3.12 執行（不要用 3.13 以後才有的語法）。
+- HF 的 Gradio 環境實際用 Python 3.12（設定寫 3.14 也沒用），裝不到本機 `uv.lock` 的 keras-nightly，所以 `deploy/hf-space-gradio/requirements.txt` 另外鎖一組在 Space 上實測可用的版本（`tensorflow-cpu` 2.22.0）。後端與 ml 的程式要維持能在 Python 3.12 執行；`app.py` 啟動時會把實際版本印進 Container log。
 - HF 預設開 Gradio 的伺服器端渲染（SSR），會多起一個 Node 伺服器佔用 7860；`app.py` 把它關掉，API 才能用 7860。
-- ZeroGPU 要求程式裡至少有一個 `@spaces.GPU` 函式，`app.py` 放了一個不會被呼叫的；辨識只用 CPU。
+- ZeroGPU 要求至少有一個 `@spaces.GPU` 函式，而且要掛上 Gradio 才偵測得到（實測只 import 會被關掉）。`app.py` 放了一個不會被呼叫的函式，把 Gradio 掛在 `/gradio`，但 `/gradio` 底下一律回 404，Gradio 自帶的上傳端點對外打不到；辨識只用 CPU。
 - 後端限流（`ELENS_RATE_LIMIT=1`，和 nginx 一樣：辨識每分鐘 10 次、拉正與翻譯 20 次）。`ELENS_TRUSTED_PROXY_HOPS=1` 表示從 `X-Forwarded-For` 右邊數來第 1 個是使用者 IP。
 - 跨網域：實測沒設 `ELENS_CORS_ORIGINS` 時，預檢也會回 `Access-Control-Allow-Origin`（是 HF 代理還是 Gradio 加的沒查證）；也就是任何網站都能從瀏覽器呼叫這個 API，只靠限流擋濫用（沒有登入與個資）。之後若設 `ELENS_CORS_ORIGINS`，要確認回應沒有出現兩個 ACAO 標頭。
 - `deploy/hf-space/` 是 Docker SDK 版（付費方案用）：`build_hf_space.py --kind docker`。
