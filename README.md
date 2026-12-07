@@ -12,7 +12,12 @@
 - **手動修正**：辨識錯的字可以在「修正文字」分頁直接改，朗讀和查字都跟著用改過的文字。
 
 ## 快速開始（Docker）
-需要 Docker Desktop。CRNN 模型檔不放進 git，請先把 `crnn-bmod.keras` 放到 `models/`（沒有模型時只能用 Tesseract）。
+需要 Docker Desktop。CRNN 模型檔不放進 git，請先從 [Release v2.0.0](https://github.com/WanWanHsieh/english-lens/releases/tag/v2.0.0) 下載 `crnn-bmod.keras`（約 30 MB）放到 `models/`；沒有模型時只能用 Tesseract。
+模型以 B-MOD 資料集微調，**僅供非商業研究與展示**。
+
+```bash
+gh release download v2.0.0 --repo WanWanHsieh/english-lens --pattern crnn-bmod.keras --dir models
+```
 
 ```bash
 docker compose up --build
