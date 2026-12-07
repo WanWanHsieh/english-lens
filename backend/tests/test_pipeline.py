@@ -2,15 +2,17 @@ import io
 from collections.abc import Callable, Sequence
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 from elens_backend import pipeline
 from elens_backend.pipeline import (
     ImageTooLargeError,
     InvalidImageError,
+    InvalidRegionError,
     load_page,
     recognize_page,
 )
+from elens_backend.segment import LineBox
 
 PageMaker = Callable[[Sequence[Sequence[str]]], Image.Image]  # 見 conftest.make_page
 
@@ -78,3 +80,44 @@ def test_load_page_applies_exif_rotation() -> None:
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG", exif=exif.tobytes())
     assert load_page(buffer.getvalue()).size == (20, 40)
+
+
+def _two_columns() -> Image.Image:
+    font = ImageFont.load_default(size=28)
+    page = Image.new("L", (1200, 400), 255)
+    draw = ImageDraw.Draw(page)
+    for i in range(3):
+        draw.text((60, 60 + 45 * i), "left side words", fill=0, font=font)
+        draw.text((700, 60 + 45 * i), "right side words", fill=0, font=font)
+    return page
+
+
+def _numbered(images: Sequence[Image.Image]) -> list[str]:
+    return [f"w{i}" for i in range(len(images))]
+
+
+def test_all_columns_keeps_columns_as_separate_paragraphs() -> None:
+    result = recognize_page(_two_columns(), _numbered, all_columns=True)
+    assert result.paragraphs == ["w0 w1 w2", "w3 w4 w5"]
+    assert all(line.box.left > 600 for line in result.lines[3:])
+
+
+def test_regions_are_read_in_the_given_order_with_page_coordinates() -> None:
+    right = LineBox(650, 30, 500, 200)
+    left = LineBox(20, 30, 500, 200)
+    result = recognize_page(_two_columns(), _numbered, regions=[right, left])
+    assert len(result.paragraphs) == 2
+    assert all(line.box.left > 650 for line in result.lines[:3])
+    assert all(line.box.right < 520 for line in result.lines[3:])
+    assert [line.paragraph for line in result.lines] == [0, 0, 0, 1, 1, 1]
+
+
+def test_regions_covering_the_page_many_times_are_rejected() -> None:
+    whole = LineBox(0, 0, 1200, 400)
+    with pytest.raises(InvalidRegionError, match="重疊太多"):
+        recognize_page(_two_columns(), _numbered, regions=[whole, whole, whole])
+
+
+def test_regions_outside_the_page_are_rejected() -> None:
+    with pytest.raises(InvalidRegionError):
+        recognize_page(_two_columns(), _numbered, regions=[LineBox(5000, 5000, 10, 10)])

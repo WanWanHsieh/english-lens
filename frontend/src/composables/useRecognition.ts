@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 
 import { ApiError, MAX_UPLOAD_BYTES, recognize } from '@/api/client'
-import type { EngineName, RecognizeResponse } from '@/api/types'
+import type { Box, EngineName, RecognizeResponse } from '@/api/types'
 
 export type RecognitionStatus = 'idle' | 'loading' | 'done' | 'error'
 
@@ -10,6 +10,10 @@ export function useRecognition() {
   const photo = shallowRef<File | null>(null)
   const photoUrl = ref<string | null>(null)
   const engine = ref<EngineName>('crnn')
+  /** 使用者框的範圍（原圖像素座標），依框的順序辨識 */
+  const regions = ref<Box[]>([])
+  /** 沒框時辨識所有欄；預設只留主欄 */
+  const allColumns = ref(false)
   const status = ref<RecognitionStatus>('idle')
   const error = ref<string | null>(null)
   const result = shallowRef<RecognizeResponse | null>(null)
@@ -39,6 +43,7 @@ export function useRecognition() {
     revokePhoto()
     photo.value = file
     photoUrl.value = URL.createObjectURL(file)
+    regions.value = []
     result.value = null
     paragraphs.value = []
     error.value = null
@@ -59,7 +64,12 @@ export function useRecognition() {
     status.value = 'loading'
     error.value = null
     try {
-      const response = await recognize(file, engine.value, current.signal)
+      const response = await recognize(
+        file,
+        engine.value,
+        { regions: regions.value, allColumns: allColumns.value },
+        current.signal,
+      )
       // 期間換了照片或重新辨識：丟掉舊結果（回應已收到才 abort 也要擋）
       if (current.signal.aborted) return
       result.value = response
@@ -85,6 +95,8 @@ export function useRecognition() {
     photo,
     photoUrl,
     engine,
+    regions,
+    allColumns,
     status,
     error,
     result,

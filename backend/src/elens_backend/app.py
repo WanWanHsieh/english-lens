@@ -1,7 +1,8 @@
 """FastAPI 應用：
 
-- POST /api/recognize：上傳一頁照片，回傳段落與每一行的位置和文字。
+- POST /api/recognize：上傳一頁照片（可附框選範圍），回傳段落與每一行的位置和文字。
 - GET /api/lookup/{word}：查單字的音標、KK 與中文意思。
+- POST /api/translate：一段英文翻成一段繁體中文（離線模型）。
 """
 
 from __future__ import annotations
@@ -14,17 +15,24 @@ from typing import Annotated, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Path, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from elens_backend.dictionary import MAX_WORD_LENGTH, Dictionary
 from elens_backend.engines import EngineName, Engines, EngineUnavailableError, default_engines
 from elens_backend.pipeline import (
     ImageTooLargeError,
     InvalidImageError,
+    InvalidRegionError,
     load_page,
     recognize_page,
 )
-from elens_backend.segment import PageTooComplexError
+from elens_backend.segment import LineBox, PageTooComplexError
+from elens_backend.translate import (
+    ParagraphTranslator,
+    TranslatorBusyError,
+    TranslatorUnavailableError,
+    default_translator,
+)
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 _FORM_OVERHEAD = 64 * 1024  # multipart 表單本身的欄位與分隔線
@@ -37,6 +45,35 @@ class Box(BaseModel):
     top: int
     width: int
     height: int
+
+
+_Pixel = Annotated[int, Field(ge=0, le=100_000)]
+_Size = Annotated[int, Field(gt=0, le=100_000)]
+
+
+class Region(BaseModel):
+    """使用者在照片上框的範圍（原圖像素座標，已依 EXIF 轉正）。"""
+
+    left: _Pixel
+    top: _Pixel
+    width: _Size
+    height: _Size
+
+
+MAX_REGIONS = 20
+_REGIONS = TypeAdapter(list[Region])
+
+
+def _parse_regions(raw: str | None) -> list[LineBox]:
+    if not raw:
+        return []
+    try:
+        regions = _REGIONS.validate_json(raw)
+    except ValidationError as error:
+        raise HTTPException(status_code=400, detail="框選範圍的格式不正確") from error
+    if len(regions) > MAX_REGIONS:
+        raise HTTPException(status_code=400, detail=f"最多只能框 {MAX_REGIONS} 個範圍")
+    return [LineBox(r.left, r.top, r.width, r.height) for r in regions]
 
 
 class Line(BaseModel):
@@ -65,6 +102,20 @@ class LookupResponse(BaseModel):
     source: Literal["ecdict", "toeic-app"]
 
 
+MAX_TRANSLATE_PARAGRAPHS = 100
+MAX_PARAGRAPH_CHARS = 3000
+MAX_TRANSLATE_CHARS = 20_000
+
+
+class TranslateRequest(BaseModel):
+    # 段數與每段長度在端點裡檢查，才能回傳看得懂的中文訊息（驗證錯誤的 detail 是陣列）
+    paragraphs: list[str]
+
+
+class TranslateResponse(BaseModel):
+    translations: list[str]
+
+
 def _open_default_dictionary() -> Dictionary | None:
     try:
         return Dictionary()
@@ -72,11 +123,16 @@ def _open_default_dictionary() -> Dictionary | None:
         return None  # 字典檔還沒建：查字回 503，辨識照常可用
 
 
-def create_app(engines: Engines | None = None, dictionary: Dictionary | None = None) -> FastAPI:
+def create_app(
+    engines: Engines | None = None,
+    dictionary: Dictionary | None = None,
+    translator: ParagraphTranslator | None = None,
+) -> FastAPI:
     registry = engines or default_engines()
     words = dictionary or _open_default_dictionary()
+    translate_paragraphs = translator or default_translator()
     slots = threading.BoundedSemaphore(MAX_CONCURRENT_PAGES)
-    app = FastAPI(title="english-lens", version="0.2.0")
+    app = FastAPI(title="english-lens", version="0.3.0")
 
     # Starlette 會先收完整個上傳檔才進到端點；先看 Content-Length，明顯太大就直接拒絕
     @app.middleware("http")
@@ -97,17 +153,31 @@ def create_app(engines: Engines | None = None, dictionary: Dictionary | None = N
     def recognize(
         file: Annotated[UploadFile, File(description="整頁照片（JPG／PNG）")],
         engine: Annotated[EngineName, Form()] = "crnn",
+        regions: Annotated[
+            str | None,
+            Form(
+                max_length=4000,
+                description='框選範圍 JSON，例如 [{"left":0,"top":0,"width":100,"height":50}]；'
+                "依順序接成段落，不給就辨識整張",
+            ),
+        ] = None,
+        all_columns: Annotated[
+            bool, Form(description="整張辨識時保留所有欄（預設只留主欄）")
+        ] = False,
     ) -> RecognizeResponse:
+        areas = _parse_regions(regions)
         data = file.file.read(MAX_UPLOAD_BYTES + 1)
         if len(data) > MAX_UPLOAD_BYTES:
             raise HTTPException(status_code=413, detail=_TOO_LARGE_UPLOAD)
         try:
             recognizer = registry.get(engine)
             with slots:  # 解碼大圖也很吃記憶體，一起限制
-                result = recognize_page(load_page(data), recognizer)
+                result = recognize_page(
+                    load_page(data), recognizer, regions=areas, all_columns=all_columns
+                )
         except ImageTooLargeError as error:
             raise HTTPException(status_code=413, detail=str(error)) from error
-        except (InvalidImageError, PageTooComplexError) as error:
+        except (InvalidImageError, InvalidRegionError, PageTooComplexError) as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
         except EngineUnavailableError as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
@@ -156,6 +226,27 @@ def create_app(engines: Engines | None = None, dictionary: Dictionary | None = N
             meanings=found.meanings,
             source=found.source,  # type: ignore[arg-type]
         )
+
+    # 一般 def：翻譯吃 CPU，放到執行緒池跑；Translator 內部一次只翻一個請求
+    @app.post("/api/translate")
+    def translate(body: TranslateRequest) -> TranslateResponse:
+        if len(body.paragraphs) > MAX_TRANSLATE_PARAGRAPHS:
+            raise HTTPException(
+                status_code=413, detail=f"段落太多，一次最多翻譯 {MAX_TRANSLATE_PARAGRAPHS} 段"
+            )
+        if any(len(p) > MAX_PARAGRAPH_CHARS for p in body.paragraphs):
+            raise HTTPException(
+                status_code=413, detail=f"有一段太長，每段最多 {MAX_PARAGRAPH_CHARS} 個字元"
+            )
+        if sum(len(p) for p in body.paragraphs) > MAX_TRANSLATE_CHARS:
+            raise HTTPException(
+                status_code=413, detail=f"文字太長，一次最多翻譯 {MAX_TRANSLATE_CHARS} 個字元"
+            )
+        try:
+            translations = translate_paragraphs(body.paragraphs)
+        except (TranslatorUnavailableError, TranslatorBusyError) as error:
+            raise HTTPException(status_code=503, detail=str(error)) from error
+        return TranslateResponse(translations=translations)
 
     return app
 

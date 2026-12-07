@@ -6,10 +6,13 @@
 
 ## 功能
 - **整頁辨識**：OpenCV 切出每一行 → 逐行用 CRNN 辨識 → 依行距接回段落（行尾連字號會接回單字）。照片上會畫出每一行的框，朗讀到的段落同步標亮。
+- **框選辨識區**：在照片上拉一個或多個框，只辨識框內，依框的編號順序接成段落；不框就辨識整張。
+- **辨識所有欄**：預設只留文字最多的主欄（避開旁邊的註解、攤開的另一頁）；打開後保留所有欄，一欄念完再念下一欄。
 - **辨識引擎可切換**：「我的模型（CRNN）」或 Tesseract，方便現場比較。
 - **整篇朗讀**：用瀏覽器內建語音，可暫停、調速度、切美式／英式；念到的句子標亮，點任何一句就從那裡開始念。
 - **點單字查詢**：KK 與 IPA 音標、美式／英式發音、中文意思。KK 優先用 toeic-app 手工整理的資料，沒有的由 IPA 換算並標「近似」。
 - **手動修正**：辨識錯的字可以在「修正文字」分頁直接改，朗讀和查字都跟著用改過的文字。
+- **中文翻譯**：「翻譯」分頁一段英文對一段中文，點段落會標亮對應的英文和照片上的行。用離線模型（opus-mt-en-zh）翻譯，再以 OpenCC 轉成台灣繁體用詞；改了文字要按「重新翻譯」。
 
 ## 快速開始（Docker）
 需要 Docker Desktop。CRNN 模型檔不放進 git，請先從 [Release v2.0.0](https://github.com/WanWanHsieh/english-lens/releases/tag/v2.0.0) 下載 `crnn-bmod.keras`（約 30 MB）放到 `models/`；沒有模型時只能用 Tesseract。
@@ -18,6 +21,14 @@
 ```bash
 gh release download v2.0.0 --repo WanWanHsieh/english-lens --pattern crnn-bmod.keras --dir models
 ```
+
+翻譯模型（選用，約 80 MB）也不放進 git；沒有時「翻譯」分頁會顯示找不到模型，其他功能照常。
+從 Hugging Face 下載 [Helsinki-NLP/opus-mt-en-zh](https://huggingface.co/Helsinki-NLP/opus-mt-en-zh) 後轉成 CTranslate2 int8 格式
+（轉檔要暫時用到 transformers 與 torch，裝在 uvx 的臨時環境，不會加進專案）：
+```bash
+uvx --from ctranslate2 --with transformers --with torch --with sentencepiece ct2-transformers-converter   --model Helsinki-NLP/opus-mt-en-zh --output_dir models/opus-mt-en-zh-ct2   --quantization int8 --copy_files source.spm target.spm README.md
+```
+模型放在別的地方（例如 D 槽）時，啟動前設 `ELENS_TRANSLATE_MODEL_DIR`（Docker）或 `ELENS_TRANSLATE_MODEL`（本機開發）。
 
 ```bash
 docker compose up --build
@@ -94,7 +105,7 @@ uv run pytest
 uv run elens-backend            # 後端 http://127.0.0.1:8000，模型預設讀 models/crnn-bmod.keras
 cd frontend && npm install && npm run dev   # 前端 http://localhost:5173，/api 自動轉給後端
 ```
-環境變數：`ELENS_MODEL_PATH`（模型路徑）、`ELENS_HOST`／`ELENS_PORT`（後端位址）、`TESSERACT_CMD`（Tesseract 執行檔）。
+環境變數：`ELENS_MODEL_PATH`（模型路徑）、`ELENS_TRANSLATE_MODEL`（翻譯模型資料夾，預設 `models/opus-mt-en-zh-ct2`）、`ELENS_HOST`／`ELENS_PORT`（後端位址）、`TESSERACT_CMD`（Tesseract 執行檔）。
 
 前端檢查：`npm run test`、`npm run lint`、`npm run type-check`、`npm run build`。
 
@@ -134,11 +145,14 @@ uv run elens-ml bmod-lines --root D:/datasets/bmod --list train.easy --count 360
 - **只支援印刷體英文**：不做手寫、彎曲書頁、中文。照片要盡量拍正、拍清楚；嚴重失焦或手震時錯誤會明顯變多（見上方 hard 組成績）。
 - **大標題可能被切成兩行或併錯**：切行是用連通區塊與行高的經驗規則，字級差很多的標題和內文、或字距很寬的大寫標題比較容易出錯，可以在「修正文字」手動改。
 - **偶爾會黏字或拆字**：CRNN 沒有語言模型，單字之間的空白可能漏掉（例如 `Welook`）。
+- **分欄靠左右範圍判斷**：「辨識所有欄」把左右範圍重疊的行當同一欄；橫跨兩欄的大標題會把兩欄連在一起，這時改成由上到下的順序，可以用框選指定順序。
+- **翻譯是機器翻譯**：opus-mt-en-zh 是小型模型，雙關語、笑話、口語常翻得很生硬，只適合輔助理解。
 - **KK 音標有一部分是近似值**：toeic-app 沒收錄的字由 IPA 自動換算，畫面會標「近似」。
 - **語音依瀏覽器與作業系統而定**：沒有英式語音的裝置會改用其他英文語音並提示。
 - **沒有登入、不存資料**：照片只在辨識時送到後端，不保存；開放區網時請只在信任的網路使用。
 
 ## 資料來源與授權
 - 字典：[ECDICT](https://github.com/skywind3000/ECDICT)（MIT，授權全文見 `backend/src/elens_backend/resources/ECDICT-LICENSE.txt`），中文釋義以 OpenCC 轉為繁體。
+- 翻譯模型：[Helsinki-NLP/opus-mt-en-zh](https://huggingface.co/Helsinki-NLP/opus-mt-en-zh)（Apache-2.0，Tiedemann & Thottingal, *OPUS-MT — Building open translation services for the World*, EAMT 2020），以 CTranslate2 執行，譯文以 OpenCC（s2twp）轉為台灣繁體。
 - B-MOD 資料集僅用於非商業研究與展示（引用見上）。
 - 合成訓練圖片使用本機字型產生，字型與產生的圖片不放進 repo。

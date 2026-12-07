@@ -12,6 +12,7 @@ from elens_backend.segment import (
     find_lines,
     main_column,
     segment,
+    split_columns,
 )
 
 PageMaker = Callable[[Sequence[Sequence[str]]], Image.Image]  # 見 conftest.make_page
@@ -114,3 +115,26 @@ def test_crop_adds_padding_within_bounds(make_page: PageMaker) -> None:
     box = result.boxes[0]
     pad = max(2, round(box.height * 0.2))
     assert result.crop(page, 0).size == (box.width + 2 * pad, box.height + 2 * pad)
+
+
+def test_split_columns_orders_left_page_before_right_page() -> None:
+    left = [LineBox(50, 100 + 40 * i, 300, 28) for i in range(3)]
+    right = [LineBox(500, 60 + 40 * i, 300, 28) for i in range(3)]
+    title = LineBox(120, 40, 150, 30)  # 置中的標題和下面的內文重疊，算同一欄
+    boxes = [right[0], left[0], right[1], title, left[1], right[2], left[2]]
+    columns = split_columns(boxes)
+    assert [[boxes[i] for i in column] for column in columns] == [[title, *left], right]
+
+
+def test_segment_all_columns_reads_one_column_after_another() -> None:
+    font = ImageFont.load_default(size=28)
+    page = Image.new("L", (1200, 500), 255)
+    draw = ImageDraw.Draw(page)
+    for i in range(5):
+        draw.text((60, 40 + 60 * i), "left page body text here", fill=0, font=font)
+        draw.text((700, 70 + 60 * i), "right page body text", fill=0, font=font)
+    found = segment(_gray(page), main_column_only=False)
+    assert len(found.boxes) == 10
+    assert all(box.right < 600 for box in found.boxes[:5])
+    assert all(box.left > 600 for box in found.boxes[5:])
+    assert found.columns == [0] * 5 + [1] * 5

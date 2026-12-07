@@ -27,6 +27,7 @@ data/
 
 # 模型檔與訓練紀錄
 models/*.keras
+models/opus-mt-en-zh*/
 logs/
 # 逐行結果含資料集與書本原文，不進 repo（摘要寫在 README）
 reports/*.tsv

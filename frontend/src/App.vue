@@ -3,6 +3,7 @@ import {
   type GlobalThemeOverrides,
   NAlert,
   NButton,
+  NCheckbox,
   NConfigProvider,
   NPopconfirm,
   NRadioButton,
@@ -19,10 +20,12 @@ import ParagraphEditor from '@/components/ParagraphEditor.vue'
 import PhotoPicker from '@/components/PhotoPicker.vue'
 import ReaderControls from '@/components/ReaderControls.vue'
 import ReadingView, { type WordPick } from '@/components/ReadingView.vue'
+import TranslationView from '@/components/TranslationView.vue'
 import WordCard from '@/components/WordCard.vue'
 import { useLookup } from '@/composables/useLookup'
 import { useRecognition } from '@/composables/useRecognition'
 import { useSpeech } from '@/composables/useSpeech'
+import { useTranslation } from '@/composables/useTranslation'
 import { splitSentences } from '@/utils/sentences'
 
 const themeOverrides: GlobalThemeOverrides = {
@@ -39,6 +42,8 @@ const themeOverrides: GlobalThemeOverrides = {
 const {
   photoUrl,
   engine,
+  regions,
+  allColumns,
   status,
   error,
   result,
@@ -49,11 +54,20 @@ const {
   resetEdits,
 } = useRecognition()
 const activeParagraph = ref<number | null>(null)
+const drawing = ref(false)
+
+// 換照片或開始辨識：收起框選模式
+watch([photoUrl, status], ([, value], [previousUrl]) => {
+  if (value === 'loading' || photoUrl.value !== previousUrl) drawing.value = false
+})
 
 const sentences = computed(() => splitSentences(paragraphs.value))
 const speech = useSpeech(sentences)
 const { accent, rate, state: speechState, current: currentSentence } = speech
-const tab = ref<'read' | 'edit'>('read')
+const tab = ref<'read' | 'edit' | 'translate'>('read')
+const translation = useTranslation(paragraphs)
+/** 翻譯分頁點選的段落：照片和英文跟著標亮 */
+const pinnedParagraph = ref<number | null>(null)
 
 const wordLookup = useLookup()
 const picked = ref<WordPick | null>(null)
@@ -78,6 +92,7 @@ watch(sentences, closeCard)
 // 照片上標亮：滑鼠指著的段落優先，否則是正在念的那一段
 const highlightedParagraph = computed(() => {
   if (activeParagraph.value !== null) return activeParagraph.value
+  if (tab.value === 'translate' && pinnedParagraph.value !== null) return pinnedParagraph.value
   const index = currentSentence.value
   return index === null ? null : (sentences.value[index]?.paragraph ?? null)
 })
@@ -85,9 +100,13 @@ const highlightedParagraph = computed(() => {
 // 新的辨識結果回到朗讀分頁；切去修正文字時先停止朗讀
 watch(result, () => {
   tab.value = 'read'
+  translation.reset()
+  pinnedParagraph.value = null
 })
+// 第一次打開翻譯分頁才翻；之後改了文字由使用者按「重新翻譯」
 watch(tab, (value) => {
   if (value === 'edit') speech.stop()
+  if (value === 'translate' && translation.status.value === 'idle') void translation.run()
 })
 
 const ENGINES = [
@@ -101,12 +120,34 @@ const ENGINES = [
     <div class="page">
       <header class="masthead">
         <h1>English Lens</h1>
-        <p>拍一頁英文，用自己訓練的 CRNN 辨識，再整篇朗讀、點單字查意思。</p>
+        <p>拍一頁英文，用自己訓練的 CRNN 辨識，再整篇朗讀、點單字查意思、看中文翻譯。</p>
       </header>
 
       <section class="controls" aria-label="上傳與辨識">
         <PhotoPicker :has-photo="photoUrl !== null" @select="selectPhoto" />
         <div v-if="photoUrl" class="run">
+          <div class="regions-tools" role="group" aria-label="辨識範圍">
+            <NButton
+              size="small"
+              round
+              :type="drawing ? 'primary' : 'default'"
+              :aria-pressed="drawing"
+              @click="drawing = !drawing"
+            >
+              {{ drawing ? '完成框選' : '框選範圍' }}
+            </NButton>
+            <NButton v-if="regions.length > 0" size="small" round quaternary @click="regions = []">
+              清除 {{ regions.length }} 個框
+            </NButton>
+            <!-- 有框時框內一律辨識所有欄，這個開關只管整張辨識 -->
+            <NCheckbox
+              v-model:checked="allColumns"
+              :disabled="regions.length > 0"
+              :title="regions.length > 0 ? '有框時，框內的文字全部辨識' : undefined"
+            >
+              辨識所有欄
+            </NCheckbox>
+          </div>
           <NRadioGroup v-model:value="engine" name="engine" size="small">
             <NRadioButton v-for="item in ENGINES" :key="item.value" :value="item.value">
               {{ item.label }}
@@ -139,9 +180,11 @@ const ENGINES = [
       <main v-if="photoUrl" class="workspace">
         <NSpin :show="status === 'loading'" description="辨識中…整頁大約需要幾秒">
           <PagePreview
+            v-model:regions="regions"
             :photo-url="photoUrl"
             :result="result"
             :active-paragraph="highlightedParagraph"
+            :drawing="drawing"
             @hover="activeParagraph = $event"
           />
         </NSpin>
@@ -196,6 +239,19 @@ const ENGINES = [
                 @reset="resetEdits"
               />
             </NTabPane>
+            <NTabPane name="translate" tab="翻譯">
+              <TranslationView
+                v-model:pinned="pinnedParagraph"
+                :source="translation.source.value"
+                :translations="translation.translations.value"
+                :status="translation.status.value"
+                :error="translation.error.value"
+                :stale="translation.stale.value"
+                :active-paragraph="activeParagraph"
+                @hover="activeParagraph = $event"
+                @retranslate="translation.run"
+              />
+            </NTabPane>
           </NTabs>
           <p v-else class="placeholder">選好辨識引擎後按「開始辨識」，結果會出現在這裡。</p>
         </div>
@@ -245,6 +301,13 @@ const ENGINES = [
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+}
+
+.regions-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .workspace {

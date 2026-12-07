@@ -50,3 +50,57 @@ describe('PagePreview', () => {
     expect(wrapper.find('svg').exists()).toBe(false)
   })
 })
+
+describe('PagePreview region drawing', () => {
+  function mountDrawing(regions: { left: number; top: number; width: number; height: number }[]) {
+    const wrapper = mount(PagePreview, {
+      props: { photoUrl: 'blob:x', result: null, activeParagraph: null, regions, drawing: true },
+    })
+    const img = wrapper.find('img')
+    Object.defineProperty(img.element, 'naturalWidth', { value: 800 })
+    Object.defineProperty(img.element, 'naturalHeight', { value: 600 })
+    return { wrapper, img }
+  }
+
+  function pointer(type: string, x: number, y: number) {
+    const event = new Event(type, { bubbles: true }) as PointerEvent
+    Object.assign(event, { clientX: x, clientY: y, button: 0, pointerId: 1 })
+    return event
+  }
+
+  it('converts a drag into a box in image pixels', async () => {
+    const { wrapper, img } = mountDrawing([])
+    await img.trigger('load')
+    const layer = wrapper.find('.regions')
+    // 畫面上 400x300，原圖 800x600：座標要乘 2
+    layer.element.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 400, height: 300 }) as DOMRect
+    layer.element.dispatchEvent(pointer('pointerdown', 10, 20))
+    layer.element.dispatchEvent(pointer('pointermove', 110, 70))
+    layer.element.dispatchEvent(pointer('pointerup', 110, 70))
+    expect(wrapper.emitted('update:regions')).toEqual([
+      [[{ left: 20, top: 40, width: 200, height: 100 }]],
+    ])
+  })
+
+  it('ignores a click without dragging', async () => {
+    const { wrapper, img } = mountDrawing([])
+    await img.trigger('load')
+    const layer = wrapper.find('.regions')
+    layer.element.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 400, height: 300 }) as DOMRect
+    layer.element.dispatchEvent(pointer('pointerdown', 10, 20))
+    layer.element.dispatchEvent(pointer('pointerup', 11, 21))
+    expect(wrapper.emitted('update:regions')).toBeUndefined()
+  })
+
+  it('numbers regions and removes one', async () => {
+    const box = { left: 0, top: 0, width: 100, height: 50 }
+    const { wrapper, img } = mountDrawing([box, { ...box, top: 100 }])
+    await img.trigger('load')
+    const tags = wrapper.findAll('.tag')
+    expect(tags.map((tag) => tag.text().replace('×', '').trim())).toEqual(['1', '2'])
+    await wrapper.findAll('.remove')[0]!.trigger('click')
+    expect(wrapper.emitted('update:regions')).toEqual([[[{ ...box, top: 100 }]]])
+  })
+})

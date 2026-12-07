@@ -5,7 +5,8 @@
 比整頁水平投影更能容忍輕微傾斜、書頁彎曲和雜點。切圖時把不屬於這行的筆畫塗白，
 避免傾斜時上下行的字母混進來。
 
-假設單欄排版；多欄、表格、手寫會切錯（已知限制，寫在 README）。
+預設只留主欄；`main_column_only=False` 時保留所有欄，並依欄由左到右排序。
+表格、手寫會切錯（已知限制，寫在 README）。
 """
 
 from __future__ import annotations
@@ -62,6 +63,11 @@ class Segmentation:
     boxes: list[LineBox]
     labels: npt.NDArray[np.int32] = field(repr=False)
     owner: npt.NDArray[np.int32] = field(repr=False)
+    columns: list[int] = field(default_factory=list)
+    """每一行屬於第幾欄（由左到右）；只留主欄時全是 0。"""
+
+    def column_of(self, index: int) -> int:
+        return self.columns[index] if self.columns else 0
 
     def crop(self, page: Image.Image, index: int, pad_ratio: float = 0.2) -> Image.Image:
         """切出第 index 行，四周多留一點邊；不屬於這一行的筆畫塗成白色。"""
@@ -120,6 +126,35 @@ def main_column(boxes: list[LineBox], char_height: float) -> list[int]:
         if index in main or (within and inside >= _INSIDE_COLUMN_RATIO * box.width):
             selected.append(index)
     return selected
+
+
+def split_columns(boxes: list[LineBox]) -> list[list[int]]:
+    """依水平範圍分欄：左右範圍有重疊的行連成同一欄（攤開的左右兩頁、並排的欄）。
+
+    回傳每一欄的行索引，欄由左到右、欄內由上到下。跨欄的大標題會把兩欄連成一欄，
+    這時退回單純由上到下的順序。
+    """
+    parent = list(range(len(boxes)))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    by_left = sorted(range(len(boxes)), key=lambda i: boxes[i].left)
+    reach = -1  # 目前這一串重疊行的最右緣
+    previous = -1
+    for index in by_left:
+        if previous >= 0 and boxes[index].left < reach:
+            parent[root(index)] = root(previous)
+        reach = max(reach, boxes[index].right) if previous >= 0 else boxes[index].right
+        previous = index
+    groups: dict[int, list[int]] = {}
+    for index in range(len(boxes)):
+        groups.setdefault(root(index), []).append(index)
+    columns = sorted(groups.values(), key=lambda g: min(boxes[i].left for i in g))
+    return [sorted(g, key=lambda i: boxes[i].top) for g in columns]
 
 
 def segment(gray: npt.NDArray[np.uint8], *, main_column_only: bool = True) -> Segmentation:
@@ -245,14 +280,20 @@ def segment(gray: npt.NDArray[np.uint8], *, main_column_only: bool = True) -> Se
     candidates_idx = [i for i in range(n) if min(boxes[i].width, boxes[i].height) >= _MIN_LINE_SIZE]
     if main_column_only:
         chosen = main_column([boxes[i] for i in candidates_idx], char_height)
-        candidates_idx = [candidates_idx[i] for i in chosen]
-    order = sorted(candidates_idx, key=lambda i: boxes[i].top)
+        order = sorted((candidates_idx[i] for i in chosen), key=lambda i: boxes[i].top)
+        columns = [0] * len(order)
+    else:
+        # 所有欄：一欄念完再念下一欄，不是左右兩欄交錯
+        groups = split_columns([boxes[i] for i in candidates_idx])
+        order = [candidates_idx[i] for group in groups for i in group]
+        columns = [number for number, group in enumerate(groups) for _ in group]
     remap = np.full(n + 1, -1, dtype=np.int32)  # 最後一格給 owner = -1 用
     remap[order] = np.arange(len(order), dtype=np.int32)
     return Segmentation(
         boxes=[boxes[i] for i in order],
         labels=labels.astype(np.int32, copy=False),
         owner=remap[owner].astype(np.int32),
+        columns=columns,
     )
 
 

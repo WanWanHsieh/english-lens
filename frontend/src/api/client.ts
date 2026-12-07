@@ -1,4 +1,4 @@
-import type { EngineName, LookupResponse, RecognizeResponse } from './types'
+import type { Box, EngineName, LookupResponse, RecognizeResponse, TranslateResponse } from './types'
 
 // 本機開發走 Vite proxy；Docker 由 nginx 轉給後端
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api'
@@ -38,14 +38,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
+export interface RecognizeOptions {
+  /** 只辨識這些框（原圖像素座標），依順序接成段落；空的就辨識整張 */
+  regions?: readonly Box[]
+  /** 整張辨識時保留所有欄（預設只留主欄） */
+  allColumns?: boolean
+}
+
 export function recognize(
   image: Blob,
   engine: EngineName,
+  options: RecognizeOptions = {},
   signal?: AbortSignal,
 ): Promise<RecognizeResponse> {
   const form = new FormData()
   form.append('file', image, image instanceof File ? image.name : 'page.jpg')
   form.append('engine', engine)
+  if (options.regions && options.regions.length > 0) {
+    form.append('regions', JSON.stringify(options.regions))
+  }
+  if (options.allColumns) form.append('all_columns', 'true')
   return request<RecognizeResponse>('/recognize', { method: 'POST', body: form, signal })
 }
 
@@ -57,4 +69,15 @@ export async function lookup(word: string, signal?: AbortSignal): Promise<Lookup
     if (err instanceof ApiError && err.status === 404) return null
     throw err
   }
+}
+
+/** 一段英文翻成一段繁體中文 */
+export async function translate(paragraphs: string[], signal?: AbortSignal): Promise<string[]> {
+  const body = await request<TranslateResponse>('/translate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paragraphs }),
+    signal,
+  })
+  return body.translations
 }

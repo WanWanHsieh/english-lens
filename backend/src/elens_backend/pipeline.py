@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -25,6 +26,13 @@ class InvalidImageError(ValueError):
 
 class ImageTooLargeError(InvalidImageError):
     """圖片像素超過上限。"""
+
+
+class InvalidRegionError(ValueError):
+    """框選的範圍不在圖片裡，或總面積太大。"""
+
+
+MAX_REGION_AREA_RATIO = 2.0  # 所有框加起來最多是整頁面積的幾倍：避免一堆整頁框讓工作量暴增
 
 
 @dataclass(frozen=True)
@@ -61,12 +69,61 @@ def load_page(data: bytes) -> Image.Image:
         raise InvalidImageError("無法讀取圖片，請上傳 JPG、PNG 或 WebP") from error
 
 
-def recognize_page(page: Image.Image, recognize: ImageRecognizer) -> PageResult:
+def _clip(region: LineBox, width: int, height: int) -> LineBox | None:
+    left, top = max(0, region.left), max(0, region.top)
+    right, bottom = min(width, region.right), min(height, region.bottom)
+    if right - left < 2 or bottom - top < 2:
+        return None
+    return LineBox(left, top, right - left, bottom - top)
+
+
+def recognize_page(
+    page: Image.Image,
+    recognize: ImageRecognizer,
+    *,
+    regions: Sequence[LineBox] = (),
+    all_columns: bool = False,
+) -> PageResult:
+    """辨識整頁或指定的框。
+
+    有框時依框的順序逐框切行，每個框各自分段、框內保留所有欄；沒框就切整頁，
+    `all_columns` 決定只留主欄還是所有欄。座標一律換回整張圖的座標。
+    """
     gray = page.convert("L")
-    lines_found = segment(np.asarray(gray, dtype=np.uint8))
-    boxes = lines_found.boxes
-    texts = recognize([lines_found.crop(gray, i) for i in range(len(boxes))]) if boxes else []
-    paragraphs, labels = build_paragraphs(texts, group_paragraphs(boxes))
+    if regions:
+        areas = [a for r in regions if (a := _clip(r, gray.width, gray.height))]
+        if not areas:
+            raise InvalidRegionError("框選的範圍不在圖片裡，請重新框選")
+        total = sum(a.width * a.height for a in areas)
+        if total > MAX_REGION_AREA_RATIO * gray.width * gray.height:
+            raise InvalidRegionError("框重疊太多，請減少或縮小框")
+        main_only = False
+    else:
+        areas = [LineBox(0, 0, gray.width, gray.height)]
+        main_only = not all_columns
+
+    boxes: list[LineBox] = []
+    crops: list[Image.Image] = []
+    groups: list[int] = []
+    next_group = 0
+    for area in areas:
+        sub = gray.crop((area.left, area.top, area.right, area.bottom))
+        found = segment(np.asarray(sub, dtype=np.uint8), main_column_only=main_only)
+        # 每一欄各自分段；段號接續前面的框與欄，所以不同欄、不同框不會併成同一段
+        group_of = [0] * len(found.boxes)
+        for column in sorted({found.column_of(i) for i in range(len(found.boxes))}):
+            members = [i for i in range(len(found.boxes)) if found.column_of(i) == column]
+            labels = group_paragraphs([found.boxes[i] for i in members])
+            for i, label in zip(members, labels, strict=True):
+                group_of[i] = next_group + label
+            next_group += max(labels) + 1
+        groups.extend(group_of)
+        for i, box in enumerate(found.boxes):
+            crops.append(found.crop(sub, i))
+            boxes.append(LineBox(box.left + area.left, box.top + area.top, box.width, box.height))
+
+    texts = recognize(crops) if crops else []
+    paragraphs, labels = build_paragraphs(texts, groups)
     lines = [
         RecognizedLine(box, text, label)
         for box, text, label in zip(boxes, texts, labels, strict=True)

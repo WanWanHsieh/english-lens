@@ -1,4 +1,4 @@
-# english-lens 後端：FastAPI + CRNN（TensorFlow）+ Tesseract
+# english-lens 後端：FastAPI + CRNN（TensorFlow）+ Tesseract + 離線翻譯（CTranslate2）
 # build context 是專案根目錄（uv workspace 需要根目錄的 pyproject.toml 與 uv.lock）
 
 FROM ghcr.io/astral-sh/uv:0.10.2 AS uv
@@ -33,7 +33,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
     TF_CPP_MIN_LOG_LEVEL=2 \
     ELENS_HOST=0.0.0.0 \
     ELENS_PORT=8000 \
-    ELENS_MODEL_PATH=/app/models/crnn-bmod.keras
+    ELENS_MODEL_PATH=/app/models/crnn-bmod.keras     ELENS_TRANSLATE_MODEL=/app/translate-model
 USER elens
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

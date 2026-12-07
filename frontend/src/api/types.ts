@@ -39,3 +39,8 @@ export interface LookupResponse {
   meanings: string[]
   source: 'ecdict' | 'toeic-app'
 }
+
+export interface TranslateResponse {
+  /** 和送出的段落一一對應的繁體中文 */
+  translations: string[]
+}

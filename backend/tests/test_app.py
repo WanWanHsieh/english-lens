@@ -1,4 +1,5 @@
 import io
+import json
 import subprocess
 from collections.abc import Callable, Sequence
 
@@ -55,6 +56,41 @@ def test_recognize_returns_paragraphs_and_lines(client: TestClient, make_page: P
     assert body["text"] == "line 0 line 1\n\nline 2"
     assert [line["paragraph"] for line in body["lines"]] == [0, 0, 1]
     assert set(body["lines"][0]["box"]) == {"left", "top", "width", "height"}
+
+
+def test_recognize_reads_only_the_given_regions(client: TestClient, make_page: PageMaker) -> None:
+    page = _png(make_page([["One line", "Two line"], ["Three"]]))
+    # make_page：第一行在 y=60，第三行在 y=60+45*2+50=200
+    regions = json.dumps([{"left": 0, "top": 190, "width": 900, "height": 60}])
+    response = client.post(
+        "/api/recognize",
+        files={"file": ("page.png", page, "image/png")},
+        data={"regions": regions, "all_columns": "true"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["paragraphs"] == ["line 0"]
+    assert body["lines"][0]["box"]["top"] >= 190
+
+
+@pytest.mark.parametrize(
+    ("regions", "detail"),
+    [
+        ("not json", "格式不正確"),
+        ('[{"left": 0, "top": 0, "width": 0, "height": 5}]', "格式不正確"),
+        (json.dumps([{"left": 0, "top": 0, "width": 5, "height": 5}] * 21), "最多只能框"),
+        ('[{"left": 9000, "top": 9000, "width": 5, "height": 5}]', "不在圖片裡"),
+    ],
+)
+def test_recognize_rejects_bad_regions(
+    client: TestClient, make_page: PageMaker, regions: str, detail: str
+) -> None:
+    page = _png(make_page([["One line"]]))
+    response = client.post(
+        "/api/recognize", files={"file": ("a.png", page, "image/png")}, data={"regions": regions}
+    )
+    assert response.status_code == 400
+    assert detail in response.json()["detail"]
 
 
 def test_recognize_defaults_to_my_model(client: TestClient) -> None:
