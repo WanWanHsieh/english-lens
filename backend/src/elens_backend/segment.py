@@ -31,6 +31,9 @@ _MAX_WORD_GAP_RATIO = 2.0  # 同一行兩段之間最多空幾個字高；再遠
 _KERNEL_RATIO = 0.8  # 水平膨脹的寬度（字高的倍數）：補滿字距、詞距，但不跨過欄間距
 _COLUMN_ALIGN_RATIO = 2.0  # 左緣相差在幾個字高以內，算同一欄
 _INSIDE_COLUMN_RATIO = 0.8  # 一行有這個比例的寬度落在主欄範圍內，也算主欄（置中標題、縮排）
+_DETECTED_VERTICAL_MARGIN = 6.0  # 有文字偵測時，主欄上下多容許幾個字高（標題常離內文較遠）
+_DARK_BACKGROUND_RATIO = 0.6  # 文字區塊裡超過這個比例是深色：深色底淺色字
+_MIN_POLARITY_PIXELS = 64  # 區塊少於這個像素數就不判斷深淺
 
 
 class PageTooComplexError(ValueError):
@@ -67,6 +70,8 @@ class Segmentation:
     """每一行屬於第幾欄（由左到右）；只留主欄時全是 0。"""
     ignored: npt.NDArray[np.bool_] | None = field(default=None, repr=False)
     """文字遮罩外的筆畫像素（切圖時塗白）；沒有遮罩時是 None。"""
+    flipped: npt.NDArray[np.bool_] | None = field(default=None, repr=False)
+    """深色底淺色字、切行前反白過的像素（切圖時也要反白）；沒有時是 None。"""
 
     def column_of(self, index: int) -> int:
         return self.columns[index] if self.columns else 0
@@ -78,6 +83,9 @@ class Segmentation:
         left, top = max(0, box.left - pad), max(0, box.top - pad)
         right, bottom = min(page.width, box.right + pad), min(page.height, box.bottom + pad)
         pixels = np.array(page.convert("L").crop((left, top, right, bottom)), dtype=np.uint8)
+        if self.flipped is not None:  # 黑底白字：和切行時一樣反白，辨識模型只看過深色字
+            flip = self.flipped[top:bottom, left:right]
+            pixels[flip] = 255 - pixels[flip]
         region = self.labels[top:bottom, left:right]
         others = (region != 0) & (self.owner[region] != index)
         if self.ignored is not None:
@@ -96,15 +104,44 @@ def binarize(gray: npt.NDArray[np.uint8]) -> npt.NDArray[np.uint8]:
     return np.asarray(binary, dtype=np.uint8)
 
 
+def light_text_regions(
+    gray: npt.NDArray[np.uint8], text_mask: npt.NDArray[np.bool_]
+) -> npt.NDArray[np.bool_]:
+    """找出文字遮罩裡「深色底、淺色字」的區塊，回傳要反白的像素。
+
+    每塊連在一起的遮罩各自用 Otsu 分成深淺兩群：一般深色字的區塊，字只佔一小部分（偵測框
+    會往外擴）；大部分像素是深色時，就是黑底白字。
+    """
+    flipped = np.zeros(gray.shape, dtype=bool)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(
+        text_mask.astype(np.uint8), connectivity=8
+    )
+    for i in range(1, count):
+        x, y, w, h = (int(v) for v in stats[i, :4])
+        inside = labels[y : y + h, x : x + w] == i
+        pixels = gray[y : y + h, x : x + w][inside]
+        if pixels.size < _MIN_POLARITY_PIXELS or int(pixels.max()) - int(pixels.min()) < 32:
+            continue  # 太小或幾乎沒有對比：看不出深淺，維持原樣
+        threshold, _ = cv2.threshold(
+            pixels.reshape(1, -1), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
+        )
+        if np.mean(pixels <= threshold) > _DARK_BACKGROUND_RATIO:
+            flipped[y : y + h, x : x + w] |= inside
+    return flipped
+
+
 def _empty(shape: tuple[int, ...]) -> Segmentation:
     return Segmentation([], np.zeros(shape, dtype=np.int32), np.full(1, -1, dtype=np.int32))
 
 
-def main_column(boxes: list[LineBox], char_height: float) -> list[int]:
+def main_column(
+    boxes: list[LineBox], char_height: float, vertical_margin: float = 2.0
+) -> list[int]:
     """找出文字面積最大的一欄，回傳屬於它的行的索引。
 
     先依左緣分群（左對齊的內文左緣幾乎相同），取總面積最大的群當主欄；
     其他行只要大部分寬度落在主欄的左右範圍內（置中的標題、縮排的行）也算進來。
+    `vertical_margin`：主欄上下多容許幾個字高（有文字偵測時雜訊少，可以放寬，收進離內文較遠的標題）。
     """
     if not boxes:
         return []
@@ -118,11 +155,11 @@ def main_column(boxes: list[LineBox], char_height: float) -> list[int]:
             groups.append([index])
     main = set(max(groups, key=lambda g: sum(boxes[i].width * boxes[i].height for i in g)))
     # 主欄範圍：左緣取最左；右緣取多數行的右緣（標題尾巴的雜字不會把範圍撐寬），
-    # 上下只往外多容許兩個字高，避免把照片邊緣背景的雜訊算進來
+    # 上下只往外多容許幾個字高，避免把照片邊緣背景的雜訊算進來
     left = min(boxes[i].left for i in main)
     right = float(np.percentile([boxes[i].right for i in main], 75)) + char_height
-    top = min(boxes[i].top for i in main) - 2 * char_height
-    bottom = max(boxes[i].bottom for i in main) + 2 * char_height
+    top = min(boxes[i].top for i in main) - vertical_margin * char_height
+    bottom = max(boxes[i].bottom for i in main) + vertical_margin * char_height
     selected = []
     for index, box in enumerate(boxes):
         inside = max(0.0, min(box.right, right) - max(box.left, left))
@@ -172,6 +209,13 @@ def segment(
     `text_mask`：文字偵測模型找到的文字範圍（同大小）。給了就只看範圍內的筆畫，
     插圖、色塊邊緣、橫線、背面透字不會混進來；None 時用全部筆畫（規則式切行）。
     """
+    flipped = None
+    if text_mask is not None:
+        flipped = light_text_regions(gray, text_mask)
+        if flipped.any():  # 深色底的淺色字（黑底白字的標題）先反白，後面一律當成深色字處理
+            gray = np.where(flipped, 255 - gray, gray).astype(np.uint8)
+        else:
+            flipped = None
     binary = binarize(gray)
     ignored = None
     if text_mask is not None:
@@ -296,7 +340,8 @@ def segment(
     # 先丟掉太小的「行」（雜點），再只留主欄（多益書旁邊的中文註解、攤開的另一頁），依上緣排序
     candidates_idx = [i for i in range(n) if min(boxes[i].width, boxes[i].height) >= _MIN_LINE_SIZE]
     if main_column_only:
-        chosen = main_column([boxes[i] for i in candidates_idx], char_height)
+        margin = _DETECTED_VERTICAL_MARGIN if text_mask is not None else 2.0
+        chosen = main_column([boxes[i] for i in candidates_idx], char_height, margin)
         order = sorted((candidates_idx[i] for i in chosen), key=lambda i: boxes[i].top)
         columns = [0] * len(order)
     else:
@@ -312,6 +357,7 @@ def segment(
         owner=remap[owner].astype(np.int32),
         columns=columns,
         ignored=ignored,
+        flipped=flipped,
     )
 
 

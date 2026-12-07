@@ -10,6 +10,7 @@ from elens_backend.segment import (
     LineBox,
     PageTooComplexError,
     find_lines,
+    light_text_regions,
     main_column,
     segment,
     split_columns,
@@ -163,3 +164,40 @@ def test_text_mask_drops_strokes_outside_detected_text() -> None:
     assert first.bottom + pad > 40 + 38, "前提：留邊範圍要碰到橫線"
     crop = np.asarray(found.crop(page, 0))
     assert crop[-pad:, :].min() == 255
+
+
+def test_white_text_on_dark_bar_is_flipped_and_kept() -> None:
+    # 黑底白字的標題（威利書頁的 CHECKLIST），離下面的內文比較遠；內文是一般白底黑字
+    font = ImageFont.load_default(size=28)
+    page = Image.new("L", (900, 520), 255)
+    draw = ImageDraw.Draw(page)
+    draw.rectangle((40, 20, 860, 80), fill=20)
+    draw.text((330, 32), "CHECKLIST", fill=240, font=font)
+    mask = np.zeros((520, 900), dtype=bool)
+    mask[26:74, 300:520] = True
+    for i in range(4):
+        y = 100 + 45 * i
+        draw.text((60, y), "A yellow Woof and friends went to the zoo", fill=0, font=font)
+        mask[y - 4 : y + 34, 50:720] = True
+    gray = _gray(page)
+    flipped = light_text_regions(gray, mask)
+    assert flipped[30:70, 310:510].all() and not flipped[90:].any()
+    found = segment(gray, text_mask=mask)
+    assert len(found.boxes) == 5
+    title = found.boxes[0]
+    assert title.left >= 300 and title.bottom <= 74
+    crop = np.asarray(found.crop(page, 0))
+    assert np.mean(crop) > 128  # 切給辨識模型的圖也反白成淺底深字
+    # 沒有文字偵測時不反白（規則式切行維持原樣）
+    assert segment(gray).flipped is None
+
+
+def test_bold_dark_text_in_a_tight_box_is_not_flipped() -> None:
+    # 白底黑字的粗體大字、偵測框很緊：墨水比例高，但仍是少數，不該被當成黑底白字
+    font = ImageFont.load_default(size=48)
+    page = Image.new("L", (600, 120), 255)
+    draw = ImageDraw.Draw(page)
+    draw.text((20, 30), "WOW HEAD", fill=0, font=font, stroke_width=2, stroke_fill=0)
+    mask = np.zeros((120, 600), dtype=bool)
+    mask[28:84, 18:290] = True
+    assert not light_text_regions(_gray(page), mask).any()
