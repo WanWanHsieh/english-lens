@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import csv
+import io
 import os
 import shutil
 import subprocess
-import tempfile
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -21,6 +21,8 @@ from elens_ml.synth.dataset import LABELS_FILE, read_labels
 
 # 一次辨識一批圖片，回傳每張的文字
 Recognizer = Callable[[Sequence[Path]], list[str]]
+# 同上，但輸入是已載入的圖片（後端整頁辨識用）
+ImageRecognizer = Callable[[Sequence[Image.Image]], list[str]]
 
 _DEFAULT_TESSERACT = Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
 
@@ -43,35 +45,40 @@ def find_tesseract() -> Path | None:
     return _DEFAULT_TESSERACT if _DEFAULT_TESSERACT.is_file() else None
 
 
-def tesseract_recognizer(executable: Path, scale: int = 2, border: int = 10) -> Recognizer:
-    """Tesseract 單行模式（--psm 7）。
+def tesseract_image_recognizer(
+    executable: Path, scale: int = 2, border: int = 10, timeout: float = 30.0
+) -> ImageRecognizer:
+    """Tesseract 單行模式（--psm 7），直接吃記憶體裡的圖片。
 
     Tesseract 對太小的字辨識較差，所以先放大 `scale` 倍、四周補白，給它公平的條件。
     """
 
-    def recognize(paths: Sequence[Path]) -> list[str]:
+    def recognize(images: Sequence[Image.Image]) -> list[str]:
         texts: list[str] = []
-        with tempfile.TemporaryDirectory() as tmp:
-            prepared = Path(tmp) / "line.png"
-            for path in paths:
-                with Image.open(path) as image:
-                    gray = image.convert("L")
-                    gray = gray.resize((gray.width * scale, gray.height * scale))
-                    ImageOps.expand(gray, border=border, fill=255).save(prepared)
-                result = subprocess.run(  # noqa: S603  執行檔路徑由本程式決定，不含使用者輸入
-                    [str(executable), str(prepared), "stdout", "--psm", "7", "-l", "eng"],
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    check=True,
-                )
-                texts.append(normalize(result.stdout))
+        for image in images:
+            gray = image.convert("L")
+            gray = gray.resize((gray.width * scale, gray.height * scale))
+            buffer = io.BytesIO()
+            ImageOps.expand(gray, border=border, fill=255).save(buffer, format="PNG")
+            result = subprocess.run(  # noqa: S603  執行檔路徑由本程式決定，不含使用者輸入
+                [str(executable), "stdin", "stdout", "--psm", "7", "-l", "eng"],
+                input=buffer.getvalue(),
+                capture_output=True,
+                check=True,
+                timeout=timeout,  # 單行正常不到一秒；卡住時不要一直佔著
+            )
+            texts.append(normalize(result.stdout.decode("utf-8")))
         return texts
 
     return recognize
 
 
-def crnn_recognizer(model_path: Path, batch_size: int = 64) -> Recognizer:
+def tesseract_recognizer(executable: Path, scale: int = 2, border: int = 10) -> Recognizer:
+    """和 `tesseract_image_recognizer` 相同，但輸入是圖片路徑。"""
+    return _from_paths(tesseract_image_recognizer(executable, scale, border))
+
+
+def crnn_image_recognizer(model_path: Path, batch_size: int = 64) -> ImageRecognizer:
     """載入訓練好的 CRNN；圖片用和訓練時相同的方式補白到固定寬度（太寬會壓窄）。"""
     import keras
 
@@ -79,14 +86,31 @@ def crnn_recognizer(model_path: Path, batch_size: int = 64) -> Recognizer:
 
     model = keras.models.load_model(model_path, compile=False)
 
-    def recognize(paths: Sequence[Path]) -> list[str]:
-        batch = np.empty((len(paths), IMAGE_HEIGHT, TRAIN_WIDTH, 1), dtype=np.uint8)
-        for i, path in enumerate(paths):
-            with Image.open(path) as image:
-                batch[i, :, :, 0] = prepare_image(image)
+    def recognize(images: Sequence[Image.Image]) -> list[str]:
+        if not images:
+            return []
+        batch = np.empty((len(images), IMAGE_HEIGHT, TRAIN_WIDTH, 1), dtype=np.uint8)
+        for i, image in enumerate(images):
+            batch[i, :, :, 0] = prepare_image(image)
         logits = model.predict(batch, batch_size=batch_size, verbose=0)
         # 和 Tesseract 一樣整理空白，比較才公平
         return [" ".join(text.split()) for text in greedy_decode(np.asarray(logits))]
+
+    return recognize
+
+
+def crnn_recognizer(model_path: Path, batch_size: int = 64) -> Recognizer:
+    """和 `crnn_image_recognizer` 相同，但輸入是圖片路徑。"""
+    return _from_paths(crnn_image_recognizer(model_path, batch_size))
+
+
+def _from_paths(recognize_images: ImageRecognizer) -> Recognizer:
+    def recognize(paths: Sequence[Path]) -> list[str]:
+        images: list[Image.Image] = []
+        for path in paths:
+            with Image.open(path) as image:
+                images.append(image.copy())
+        return recognize_images(images)
 
     return recognize
 

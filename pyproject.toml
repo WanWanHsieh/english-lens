@@ -1,6 +1,6 @@
 # uv workspace 根（虛擬根，不是可安裝套件）。版本設定沿用 fruit-lens。
 [tool.uv.workspace]
-members = ["ml"]
+members = ["ml", "backend"]
 
 [tool.uv]
 required-version = "==0.10.2"
@@ -17,12 +17,14 @@ dev = [
   "mypy==2.4.1",
   "pytest==9.2.0",
   "pytest-cov==7.1.0",
+  "httpx>=0.29.0",
+  "opencc-python-reimplemented>=0.1.7",
 ]
 
 [tool.ruff]
 line-length = 100
 target-version = "py314"
-src = ["ml/src"]
+src = ["ml/src", "backend/src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "N", "S", "RUF"]
@@ -43,9 +45,9 @@ module = ["tensorflow.*", "keras.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["ml/tests"]
+testpaths = ["ml/tests", "backend/tests"]
 addopts = "--import-mode=importlib"
 
 [tool.coverage.run]
 branch = true
-source = ["elens_ml"]
+source = ["elens_ml", "elens_backend"]

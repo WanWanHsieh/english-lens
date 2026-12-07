@@ -1,0 +1,116 @@
+from collections.abc import Callable, Sequence
+
+import numpy as np
+import numpy.typing as npt
+import pytest
+from PIL import Image, ImageDraw, ImageFont
+
+from elens_backend import segment as segment_module
+from elens_backend.segment import (
+    LineBox,
+    PageTooComplexError,
+    find_lines,
+    main_column,
+    segment,
+)
+
+PageMaker = Callable[[Sequence[Sequence[str]]], Image.Image]  # 見 conftest.make_page
+
+
+def _gray(image: Image.Image) -> npt.NDArray[np.uint8]:
+    return np.asarray(image.convert("L"), dtype=np.uint8)
+
+
+def test_find_lines_returns_each_text_line_top_to_bottom(make_page: PageMaker) -> None:
+    page = make_page([["The first line of text", "a second, longer line here"], ["New paragraph"]])
+    boxes = find_lines(_gray(page))
+    assert len(boxes) == 3
+    assert [b.top for b in boxes] == sorted(b.top for b in boxes)
+    assert all(55 <= b.left <= 70 for b in boxes)
+    assert boxes[1].width > boxes[2].width
+
+
+def test_find_lines_keeps_dots_and_commas_with_their_line(make_page: PageMaker) -> None:
+    # i、j 的點與身體之間有空隙，逗號在基線下方，都不能被切成另一行
+    boxes = find_lines(_gray(make_page([["mini jiji iii, yes.", "quiet joking, i think"]])))
+    assert len(boxes) == 2
+
+
+def test_find_lines_ignores_blank_page_and_specks() -> None:
+    page = Image.new("L", (400, 300), 255)
+    assert find_lines(_gray(page)) == []
+    ImageDraw.Draw(page).rectangle((100, 100, 102, 102), fill=0)
+    assert find_lines(_gray(page)) == []
+
+
+def test_find_lines_tolerates_slight_skew(make_page: PageMaker) -> None:
+    lines = [
+        "A tilted photo still has",
+        "four separate lines of",
+        "text that should not merge",
+        "into one big block.",
+    ]
+    page = make_page([lines]).rotate(2.5, expand=True, fillcolor=255)
+    assert len(find_lines(_gray(page))) == 4
+
+
+def test_main_column_drops_side_notes() -> None:
+    # 左對齊的內文、一個置中標題、右邊一欄窄的註解
+    body = [LineBox(100, 100 + 40 * i, 500, 28) for i in range(8)]
+    title = LineBox(250, 65, 200, 30)
+    notes = [LineBox(700, 100 + 40 * i, 60, 28) for i in range(8)]
+    boxes = [title, *body, *notes]
+    assert main_column(boxes, char_height=20) == list(range(9))
+
+
+def test_segment_keeps_only_main_column() -> None:
+    font = ImageFont.load_default(size=28)
+    page = Image.new("L", (1100, 500), 255)
+    draw = ImageDraw.Draw(page)
+    for i in range(6):
+        draw.text((60, 40 + 60 * i), "the main body text goes here", fill=0, font=font)
+        draw.text((900, 40 + 60 * i), "note", fill=0, font=font)
+    boxes = segment(_gray(page)).boxes
+    assert len(boxes) == 6
+    assert all(box.right < 800 for box in boxes)
+    assert len(segment(_gray(page), main_column_only=False).boxes) == 12
+
+
+def test_crop_whitens_strokes_of_other_lines() -> None:
+    # 兩行靠得很近：第一行切圖的留邊範圍裡會含到第二行的上半部，那些筆畫要被塗白
+    font = ImageFont.load_default(size=28)
+    page = Image.new("L", (600, 120), 255)
+    draw = ImageDraw.Draw(page)
+    draw.text((20, 20), "Each line holds the text", fill=0, font=font)  # 沒有下伸筆畫
+    draw.text((20, 43), "lllll kkkkk hhhh", fill=0, font=font)  # 上伸筆畫伸進上一行的留邊
+    result = segment(_gray(page))
+    assert len(result.boxes) == 2
+    first = result.boxes[0]
+    pad = max(2, round(first.height * 0.2))
+    left, top = max(0, first.left - pad), max(0, first.top - pad)
+    right, bottom = first.right + pad, first.bottom + pad
+    original = _gray(page)[top:bottom, left:right]
+    region_owner = result.owner[result.labels[top:bottom, left:right]]
+    from_second_line = (result.labels[top:bottom, left:right] != 0) & (region_owner == 1)
+    assert from_second_line.any(), "前提：留邊範圍內要真的有第二行的筆畫"
+    assert original[from_second_line].min() < 128
+    crop = np.asarray(result.crop(page, 0))
+    assert crop[from_second_line].min() == 255
+
+
+def test_segment_rejects_pages_with_too_many_strokes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(segment_module, "_MAX_COMPONENTS", 10)
+    page = Image.new("L", (400, 400), 255)
+    draw = ImageDraw.Draw(page)
+    for x in range(20, 380, 20):
+        draw.rectangle((x, 50, x + 8, 58), fill=0)
+    with pytest.raises(PageTooComplexError):
+        segment(_gray(page))
+
+
+def test_crop_adds_padding_within_bounds(make_page: PageMaker) -> None:
+    page = make_page([["Padding check"]])
+    result = segment(_gray(page))
+    box = result.boxes[0]
+    pad = max(2, round(box.height * 0.2))
+    assert result.crop(page, 0).size == (box.width + 2 * pad, box.height + 2 * pad)

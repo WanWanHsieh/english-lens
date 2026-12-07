@@ -1,0 +1,23 @@
+[project]
+name = "elens-backend"
+version = "0.1.0"
+description = "english-lens 後端：整頁辨識 API（OpenCV 切行 → 逐行辨識 → 接回段落）"
+requires-python = "==3.14.*"
+dependencies = [
+    "elens-ml",
+    "fastapi>=0.165.2",
+    "opencv-python-headless>=5.1.0.95",
+    "python-multipart>=0.0.34",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[project.scripts]
+elens-backend = "elens_backend.app:main"
+elens-build-dict = "elens_backend.dictionary_build:main"
+
+[tool.uv.sources]
+elens-ml = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.10.2,<0.11"]
+build-backend = "uv_build"
