@@ -28,6 +28,7 @@ WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY models/crnn-bmod.keras /app/models/crnn-bmod.keras
 COPY models/opus-mt-en-zh-ct2 /app/translate-model
+COPY models/ppocrv3-det /app/models/ppocrv3-det
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     TF_CPP_MIN_LOG_LEVEL=2 \
@@ -35,6 +36,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
     ELENS_PORT=7860 \
     ELENS_MODEL_PATH=/app/models/crnn-bmod.keras \
     ELENS_TRANSLATE_MODEL=/app/translate-model \
+    ELENS_DETECT_MODEL=/app/models/ppocrv3-det/text_detection_en_ppocrv3_2023may.onnx \
     ELENS_RATE_LIMIT=1 \
     ELENS_TRUSTED_PROXY_HOPS=1
 # ELENS_CORS_ORIGINS（前端網址）在 Space 的 Settings → Variables 設定，不寫死在這裡

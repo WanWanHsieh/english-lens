@@ -5,7 +5,7 @@
 ![辨識、朗讀、查單字畫面](docs/images/screenshot-reading.png)
 
 ## 功能
-- **整頁辨識**：OpenCV 切出每一行 → 逐行用 CRNN 辨識 → 依行距接回段落（行尾連字號會接回單字）。照片上會畫出每一行的框，朗讀到的段落同步標亮。
+- **整頁辨識**：文字偵測模型（DBNet）找出文字位置 → OpenCV 切出每一行 → 逐行用 CRNN 辨識 → 依行距接回段落（行尾連字號會接回單字）。照片上會畫出每一行的框，朗讀到的段落同步標亮。
 - **自動拉正書頁**：選好照片後，後端找出書頁四個角做透視校正（傾斜、斜拍、背景雜亂都適用），畫面顯示拉正後的圖，可切回原圖；找不到書頁就用原圖。
 - **框選辨識區**：在照片上拉一個或多個框，只辨識框內，依框的編號順序接成段落；不框就辨識整張。
 - **辨識所有欄**：預設只留文字最多的主欄（避開旁邊的註解、攤開的另一頁）；打開後保留所有欄，一欄念完再念下一欄。
@@ -30,6 +30,14 @@ gh release download v2.0.0 --repo WanWanHsieh/english-lens --pattern crnn-bmod.k
 uvx --from ctranslate2 --with transformers --with torch --with sentencepiece ct2-transformers-converter   --model Helsinki-NLP/opus-mt-en-zh --output_dir models/opus-mt-en-zh-ct2   --quantization int8 --copy_files source.spm target.spm README.md
 ```
 模型放在別的地方（例如 D 槽）時，啟動前設 `ELENS_TRANSLATE_MODEL_DIR`（Docker）或 `ELENS_TRANSLATE_MODEL`（本機開發）。
+
+文字偵測模型（建議，約 2.4 MB）也不放進 git；沒有時自動改用規則式切行，有插圖、色塊、橫線的頁面比較容易切錯。
+從 [OpenCV Model Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/text_detection_ppocr) 下載（Apache-2.0）：
+```bash
+mkdir -p models/ppocrv3-det
+curl -fL -o models/ppocrv3-det/text_detection_en_ppocrv3_2023may.onnx https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/text_detection_ppocr/text_detection_en_ppocrv3_2023may.onnx
+curl -fL -o models/ppocrv3-det/LICENSE https://raw.githubusercontent.com/opencv/opencv_zoo/main/models/text_detection_ppocr/LICENSE
+```
 
 ```bash
 docker compose up --build
@@ -83,6 +91,20 @@ CER＝字元錯誤率、WER＝單字錯誤率，越低越好。WER 可能超過 
 - 代價：每行多約 10～50 ms，單字表常駐約 200 MB 記憶體。每行最多重新計算 200 個候選（在 B-MOD 上幾乎不影響成績），最差情況每行約 0.2 秒。
 - 行尾連字號斷字（`exam-`）不修；下一行開頭的半個字（`ple`）可能被誤修，這是已知限制。
 
+### 加上文字偵測（v2.2）
+規則式切行（連通區塊＋水平膨脹）遇到童書這類版面會失敗：卡通頭像、淡色色塊、緊貼在字下面的橫線、背面透過來的字，
+都會被當成筆畫，把上下行黏成一大塊。現在先用 PaddleOCR 的 PP-OCRv3 英文偵測模型（DBNet 架構，2.4 MB ONNX，
+用 OpenCV DNN 執行）找出文字範圍，範圍外的筆畫一律忽略，再交給原本的切行規則合併成行、分欄、切圖。
+
+| 照片 | 規則式切行 | **＋文字偵測** |
+|---|---|---|
+| 童書頁（頭像、色塊、橫線、背面透字，正確 6 行） | 2 行，兩個引擎都認不出 | **6 行**，CRNN 與 Tesseract 都認對（CRNN 把 `!` 認成 `l`） |
+| 多益書頁（主欄 19 行內文，底部有半個表格） | 19 行內文全對 | 19 行內文完全相同，只有底部表格的框不同 |
+
+- B-MOD 是已經切好的單行圖片，不經過切行，所以上面的 CER／WER 不受影響。
+- 偵測每頁約 0.1～0.5 秒（本機 CPU，長邊縮到 1280 像素再偵測）。
+- 設 `ELENS_DETECT=0` 可以關掉偵測、改回規則式切行，方便比較；找不到模型檔時也會自動改回。
+
 ### 從這些數字學到的
 - **只靠合成資料不夠**：在合成資料上 CER 0.69%，遇到真實手機照片卻跳到 26%。
   錯誤集中在嚴重失焦、手震的照片，合成資料的模糊程度遠不及真實情況。
@@ -124,7 +146,7 @@ uv run pytest
 uv run elens-backend            # 後端 http://127.0.0.1:8000，模型預設讀 models/crnn-bmod.keras
 cd frontend && npm install && npm run dev   # 前端 http://localhost:5173，/api 自動轉給後端
 ```
-環境變數：`ELENS_MODEL_PATH`（模型路徑）、`ELENS_TRANSLATE_MODEL`（翻譯模型資料夾，預設 `models/opus-mt-en-zh-ct2`）、`ELENS_HOST`／`ELENS_PORT`（後端位址）、`TESSERACT_CMD`（Tesseract 執行檔）；部署用的 `ELENS_CORS_ORIGINS`、`ELENS_RATE_LIMIT`、`ELENS_TRUSTED_PROXY_HOPS` 見「部署」。
+環境變數：`ELENS_MODEL_PATH`（模型路徑）、`ELENS_TRANSLATE_MODEL`（翻譯模型資料夾，預設 `models/opus-mt-en-zh-ct2`）、`ELENS_DETECT_MODEL`（文字偵測模型，預設 `models/ppocrv3-det/text_detection_en_ppocrv3_2023may.onnx`）、`ELENS_DETECT=0`（關掉文字偵測）、`ELENS_HOST`／`ELENS_PORT`（後端位址）、`TESSERACT_CMD`（Tesseract 執行檔）；部署用的 `ELENS_CORS_ORIGINS`、`ELENS_RATE_LIMIT`、`ELENS_TRUSTED_PROXY_HOPS` 見「部署」。
 
 前端檢查：`npm run test`、`npm run lint`、`npm run type-check`、`npm run build`。
 
@@ -170,7 +192,7 @@ Docker SDK 的 Space 要付費，所以用免費的 Gradio SDK：`deploy/hf-spac
 2. 建一個 Write 權限的 token（推送時當密碼用），把 Space clone 下來，用腳本把程式和模型組進去（模型約 110 MB，用 Git LFS 上傳）：
    ```bash
    git clone https://huggingface.co/spaces/<帳號>/english-lens D:/english-lens/hf-space-gradio
-   uv run python deploy/build_hf_space.py --out D:/english-lens/hf-space-gradio --translate-model <翻譯模型資料夾>
+   uv run python deploy/build_hf_space.py --out D:/english-lens/hf-space-gradio --translate-model <翻譯模型資料夾> --detect-model <偵測模型資料夾>
    cd D:/english-lens/hf-space-gradio && git lfs install --local && git add -A && git commit -m "deploy" && git push
    ```
    腳本會沿用 Space 原本 README 的 Gradio 版本（`sdk_version`）。token 只在 git 跳出登入視窗時貼上，不要寫進 clone 的網址（會留在 `.git/config`）。
@@ -195,6 +217,7 @@ Docker SDK 的 Space 要付費，所以用免費的 Gradio SDK：`deploy/hf-spac
 
 ## 已知限制
 - **只支援印刷體英文**：不做手寫、彎曲書頁、中文。照片要盡量拍正、拍清楚；嚴重失焦或手震時錯誤會明顯變多（見上方 hard 組成績）。
+- **文字偵測不是自己訓練的**：偵測用現成的 PP-OCRv3 模型，只負責找出文字範圍；深度學習的主角仍是自己訓練的 CRNN。很淡、很小或藝術字體的字可能沒被偵測到而漏掉，這時可以設 `ELENS_DETECT=0` 改回規則式切行。
 - **大標題可能被切成兩行或併錯**：切行是用連通區塊與行高的經驗規則，字級差很多的標題和內文、或字距很寬的大寫標題比較容易出錯，可以在「修正文字」手動改。
 - **偶爾會黏字或拆字**：單字表可以修正部分黏字和錯一個字母的字，但字典沒收的字（人名、術語）和錯兩個字母以上的字仍修不到。
 - **拉正只處理平面透視**：書頁要比背景亮、四個角大致拍得到，傾斜超過 45° 會被轉成側躺（看不出文字方向）；彎曲的書頁、和背景同色的紙、只拍到半頁時會找不到書頁而改用原圖。
@@ -207,5 +230,6 @@ Docker SDK 的 Space 要付費，所以用免費的 Gradio SDK：`deploy/hf-spac
 ## 資料來源與授權
 - 字典：[ECDICT](https://github.com/skywind3000/ECDICT)（MIT，授權全文見 `backend/src/elens_backend/resources/ECDICT-LICENSE.txt`），中文釋義以 OpenCC 轉為繁體。
 - 翻譯模型：[Helsinki-NLP/opus-mt-en-zh](https://huggingface.co/Helsinki-NLP/opus-mt-en-zh)（Apache-2.0，Tiedemann & Thottingal, *OPUS-MT — Building open translation services for the World*, EAMT 2020），以 CTranslate2 執行，譯文以 OpenCC（s2twp）轉為台灣繁體。
+- 文字偵測模型：PaddleOCR [PP-OCRv3](https://github.com/PaddlePaddle/PaddleOCR) 英文偵測模型，[OpenCV Model Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/text_detection_ppocr) 轉成的 ONNX（Apache-2.0；Li et al., *PP-OCRv3: More Attempts for the Improvement of Ultra Lightweight OCR System*, arXiv:2206.03001）。
 - B-MOD 資料集僅用於非商業研究與展示（引用見上）。
 - 合成訓練圖片使用本機字型產生，字型與產生的圖片不放進 repo。

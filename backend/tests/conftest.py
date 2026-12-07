@@ -7,6 +7,15 @@ from PIL import Image, ImageDraw, ImageFont
 PageMaker = Callable[[Sequence[Sequence[str]]], Image.Image]
 
 
+@pytest.fixture(autouse=True)
+def _no_text_detection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """測試預設不載入文字偵測模型，本機有模型檔時結果才不會跟著變。
+
+    要測偵測的測試自己傳 masker。
+    """
+    monkeypatch.setenv("ELENS_DETECT", "0")
+
+
 @pytest.fixture
 def make_page() -> PageMaker:
     """畫一張白底黑字的假書頁；用 Pillow 內建字型，不依賴作業系統的字型檔。"""

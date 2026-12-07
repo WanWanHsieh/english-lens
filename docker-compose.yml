@@ -9,6 +9,7 @@ services:
     # 模型檔不進 git 也不進映像：唯讀掛載；沒有模型時 CRNN 回 503，Tesseract 照常可用
     # 翻譯模型（約 80 MB）同樣唯讀掛載；預設找 ./models/opus-mt-en-zh-ct2，
     # 放在別處時設 ELENS_TRANSLATE_MODEL_DIR（例如 D:/english-lens/models/opus-mt-en-zh-ct2）
+    # 文字偵測模型放 ./models/ppocrv3-det（跟著 ./models 掛載）；沒有時改用規則式切行
     volumes:
       - ./models:/app/models:ro
       - ${ELENS_TRANSLATE_MODEL_DIR:-./models/opus-mt-en-zh-ct2}:/app/translate-model:ro

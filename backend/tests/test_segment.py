@@ -138,3 +138,28 @@ def test_segment_all_columns_reads_one_column_after_another() -> None:
     assert all(box.right < 600 for box in found.boxes[:5])
     assert all(box.left > 600 for box in found.boxes[5:])
     assert found.columns == [0] * 5 + [1] * 5
+
+
+def test_text_mask_drops_strokes_outside_detected_text() -> None:
+    # 文字左邊有一張「插圖」（實心圓），每行底下有一條橫線緊貼著字：沒有遮罩時會干擾切行
+    font = ImageFont.load_default(size=28)
+    page = Image.new("L", (900, 400), 255)
+    draw = ImageDraw.Draw(page)
+    mask = np.zeros((400, 900), dtype=bool)
+    for i in range(4):
+        y = 40 + 80 * i
+        draw.ellipse((20, y - 10, 90, y + 50), fill=0)
+        draw.text((150, y), "Want to take some pictures?", fill=0, font=font)
+        draw.line((120, y + 38, 880, y + 42), fill=0, width=2)
+        mask[y - 4 : y + 34, 140:600] = True
+    found = segment(_gray(page), text_mask=mask)
+    boxes = found.boxes
+    assert len(boxes) == 4
+    assert all(box.left >= 140 and box.right <= 600 for box in boxes)
+    assert all(box.bottom <= 40 + 80 * i + 34 for i, box in enumerate(boxes))
+    # 切圖的留邊會碰到底下的橫線（遮罩外）：要塗白，不能進到辨識模型
+    first = boxes[0]
+    pad = max(2, round(first.height * 0.2))
+    assert first.bottom + pad > 40 + 38, "前提：留邊範圍要碰到橫線"
+    crop = np.asarray(found.crop(page, 0))
+    assert crop[-pad:, :].min() == 255

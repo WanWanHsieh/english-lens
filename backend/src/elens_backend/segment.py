@@ -65,6 +65,8 @@ class Segmentation:
     owner: npt.NDArray[np.int32] = field(repr=False)
     columns: list[int] = field(default_factory=list)
     """每一行屬於第幾欄（由左到右）；只留主欄時全是 0。"""
+    ignored: npt.NDArray[np.bool_] | None = field(default=None, repr=False)
+    """文字遮罩外的筆畫像素（切圖時塗白）；沒有遮罩時是 None。"""
 
     def column_of(self, index: int) -> int:
         return self.columns[index] if self.columns else 0
@@ -78,6 +80,8 @@ class Segmentation:
         pixels = np.array(page.convert("L").crop((left, top, right, bottom)), dtype=np.uint8)
         region = self.labels[top:bottom, left:right]
         others = (region != 0) & (self.owner[region] != index)
+        if self.ignored is not None:
+            others |= self.ignored[top:bottom, left:right]  # 插圖、橫線等遮罩外的筆畫
         pixels[others] = 255
         return Image.fromarray(pixels, mode="L")
 
@@ -157,9 +161,22 @@ def split_columns(boxes: list[LineBox]) -> list[list[int]]:
     return [sorted(g, key=lambda i: boxes[i].top) for g in columns]
 
 
-def segment(gray: npt.NDArray[np.uint8], *, main_column_only: bool = True) -> Segmentation:
-    """回傳由上到下的每一行，以及切圖需要的元件資訊。"""
+def segment(
+    gray: npt.NDArray[np.uint8],
+    *,
+    main_column_only: bool = True,
+    text_mask: npt.NDArray[np.bool_] | None = None,
+) -> Segmentation:
+    """回傳由上到下的每一行，以及切圖需要的元件資訊。
+
+    `text_mask`：文字偵測模型找到的文字範圍（同大小）。給了就只看範圍內的筆畫，
+    插圖、色塊邊緣、橫線、背面透字不會混進來；None 時用全部筆畫（規則式切行）。
+    """
     binary = binarize(gray)
+    ignored = None
+    if text_mask is not None:
+        ignored = (binary != 0) & ~text_mask
+        binary &= text_mask.astype(np.uint8)  # 遮罩外的筆畫一律清掉
     count, labels, stats, _ = cv2.connectedComponentsWithStats(binary, connectivity=8)
     if count <= 1:
         return _empty(binary.shape)
@@ -294,6 +311,7 @@ def segment(gray: npt.NDArray[np.uint8], *, main_column_only: bool = True) -> Se
         labels=labels.astype(np.int32, copy=False),
         owner=remap[owner].astype(np.int32),
         columns=columns,
+        ignored=ignored,
     )
 
 

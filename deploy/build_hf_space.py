@@ -2,7 +2,8 @@
 
 用法：
     uv run python deploy/build_hf_space.py --out D:/english-lens/hf-space \
-        --translate-model D:/english-lens/models/opus-mt-en-zh-ct2
+        --translate-model D:/english-lens/models/opus-mt-en-zh-ct2 \
+        --detect-model D:/english-lens/models/ppocrv3-det
 
 --kind gradio（預設）：免費的 Gradio SDK Space，FastAPI 掛在 Gradio 底下（deploy/hf-space-gradio）。
 --kind docker：Docker SDK Space（要付費，deploy/hf-space）。
@@ -27,6 +28,7 @@ KEEP = {".git", MARKER}
 # 新建的 Space clone 下來就有這兩個檔，反正會被換成範本，不算「別的檔案」
 SPACE_DEFAULTS = {"README.md", ".gitattributes"}
 
+DETECT_FILE = "text_detection_en_ppocrv3_2023may.onnx"
 TRANSLATE_FILES = (
     "config.json",
     "model.bin",
@@ -72,6 +74,7 @@ def build(
     out: Path,
     model: Path,
     translate_model: Path,
+    detect_model: Path,
     *,
     kind: str = "gradio",
     sdk_version: str | None = None,
@@ -86,6 +89,9 @@ def build(
     missing = [name for name in TRANSLATE_FILES if not (translate_model / name).is_file()]
     if missing:
         sys.exit(f"翻譯模型缺少 {', '.join(missing)}：{translate_model}")
+    missing = [name for name in (DETECT_FILE, "LICENSE") if not (detect_model / name).is_file()]
+    if missing:  # Apache-2.0 轉散布要附授權全文
+        sys.exit(f"文字偵測模型缺少 {', '.join(missing)}：{detect_model}")
     _check_out_dir(out)
     out.mkdir(parents=True, exist_ok=True)
     _clear(out)
@@ -110,6 +116,10 @@ def build(
     for name in (*TRANSLATE_FILES, "README.md"):
         if (translate_model / name).is_file():
             shutil.copy2(translate_model / name, target / name)
+    target = out / "models" / "ppocrv3-det"
+    target.mkdir()
+    for name in (DETECT_FILE, "LICENSE"):
+        shutil.copy2(detect_model / name, target / name)
     (out / MARKER).write_text("由 deploy/build_hf_space.py 產生\n", encoding="utf-8")
 
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file() and ".git" not in p.parts)
@@ -123,6 +133,7 @@ def main() -> None:
     parser.add_argument(
         "--translate-model", type=Path, default=ROOT / "models" / "opus-mt-en-zh-ct2"
     )
+    parser.add_argument("--detect-model", type=Path, default=ROOT / "models" / "ppocrv3-det")
     parser.add_argument("--kind", choices=sorted(TEMPLATES), default="gradio")
     parser.add_argument("--sdk-version", help="Gradio 版本，例如 5.49.1")
     args = parser.parse_args()
@@ -130,6 +141,7 @@ def main() -> None:
         args.out.resolve(),
         args.model.resolve(),
         args.translate_model.resolve(),
+        args.detect_model.resolve(),
         kind=args.kind,
         sdk_version=args.sdk_version,
     )

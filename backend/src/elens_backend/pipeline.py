@@ -10,6 +10,7 @@ from typing import Literal
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from elens_backend.detect import TextMasker
 from elens_backend.paragraph import build_paragraphs, group_paragraphs
 from elens_backend.segment import LineBox, segment
 from elens_ml.evaluate import ImageRecognizer
@@ -87,11 +88,13 @@ def recognize_page(
     *,
     regions: Sequence[LineBox] = (),
     all_columns: bool = False,
+    masker: TextMasker | None = None,
 ) -> PageResult:
     """辨識整頁或指定的框。
 
     有框時依框的順序逐框切行，每個框各自分段、框內保留所有欄；沒框就切整頁，
     `all_columns` 決定只留主欄還是所有欄。座標一律換回整張圖的座標。
+    `masker`：文字偵測模型；給了就先找出文字範圍，範圍外的筆畫不參與切行（框內各自偵測）。
     """
     gray = page.convert("L")
     if regions:
@@ -112,7 +115,9 @@ def recognize_page(
     next_group = 0
     for area in areas:
         sub = gray.crop((area.left, area.top, area.right, area.bottom))
-        found = segment(np.asarray(sub, dtype=np.uint8), main_column_only=main_only)
+        pixels = np.asarray(sub, dtype=np.uint8)
+        mask = masker(pixels) if masker else None
+        found = segment(pixels, main_column_only=main_only, text_mask=mask)
         # 每一欄各自分段；段號接續前面的框與欄，所以不同欄、不同框不會併成同一段
         group_of = [0] * len(found.boxes)
         for column in sorted({found.column_of(i) for i in range(len(found.boxes))}):

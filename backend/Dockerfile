@@ -33,7 +33,9 @@ ENV PATH="/app/.venv/bin:$PATH" \
     TF_CPP_MIN_LOG_LEVEL=2 \
     ELENS_HOST=0.0.0.0 \
     ELENS_PORT=8000 \
-    ELENS_MODEL_PATH=/app/models/crnn-bmod.keras     ELENS_TRANSLATE_MODEL=/app/translate-model
+    ELENS_MODEL_PATH=/app/models/crnn-bmod.keras \
+    ELENS_TRANSLATE_MODEL=/app/translate-model \
+    ELENS_DETECT_MODEL=/app/models/ppocrv3-det/text_detection_en_ppocrv3_2023may.onnx
 USER elens
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

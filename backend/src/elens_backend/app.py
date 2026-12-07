@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
+from elens_backend.detect import TextMasker, default_masker
 from elens_backend.dictionary import MAX_WORD_LENGTH, Dictionary
 from elens_backend.engines import EngineName, Engines, EngineUnavailableError, default_engines
 from elens_backend.flatten import find_page, flatten
@@ -140,6 +141,7 @@ def create_app(
     dictionary: Dictionary | None = None,
     translator: ParagraphTranslator | None = None,
     *,
+    masker: TextMasker | Literal["default"] | None = "default",
     cors_origins: list[str] | None = None,
     rate_limit: bool | None = None,
     rate_limiter: RateLimiter | None = None,
@@ -162,6 +164,7 @@ def create_app(
     registry = engines or default_engines()
     words = dictionary or _open_default_dictionary()
     translate_paragraphs = translator or default_translator()
+    text_masker = default_masker() if masker == "default" else masker
     slots = threading.BoundedSemaphore(MAX_CONCURRENT_PAGES)
     app = FastAPI(title="english-lens", version="0.3.0")
 
@@ -233,7 +236,11 @@ def create_app(
             recognizer = registry.get(engine)
             with slots:  # 解碼大圖也很吃記憶體，一起限制
                 result = recognize_page(
-                    load_page(data), recognizer, regions=areas, all_columns=all_columns
+                    load_page(data),
+                    recognizer,
+                    regions=areas,
+                    all_columns=all_columns,
+                    masker=text_masker,
                 )
         except ImageTooLargeError as error:
             raise HTTPException(status_code=413, detail=str(error)) from error

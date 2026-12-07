@@ -1,6 +1,8 @@
 import io
 from collections.abc import Callable, Sequence
 
+import numpy as np
+import numpy.typing as npt
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
@@ -121,3 +123,19 @@ def test_regions_covering_the_page_many_times_are_rejected() -> None:
 def test_regions_outside_the_page_are_rejected() -> None:
     with pytest.raises(InvalidRegionError):
         recognize_page(_two_columns(), _numbered, regions=[LineBox(5000, 5000, 10, 10)])
+
+
+def test_masker_runs_on_each_region_with_its_own_pixels() -> None:
+    page = _two_columns()
+    left = LineBox(0, 0, page.width // 2, page.height)
+    right = LineBox(page.width // 2, 0, page.width - page.width // 2, page.height)
+    shapes: list[tuple[int, ...]] = []
+
+    def masker(gray: npt.NDArray[np.uint8]) -> npt.NDArray[np.bool_] | None:
+        shapes.append(gray.shape)
+        return None  # 沒偵測到 → 用規則式切行
+
+    with_mask = recognize_page(page, _numbered, regions=[left, right], masker=masker)
+    without = recognize_page(page, _numbered, regions=[left, right])
+    assert shapes == [(left.height, left.width), (right.height, right.width)]
+    assert [line.box for line in with_mask.lines] == [line.box for line in without.lines]

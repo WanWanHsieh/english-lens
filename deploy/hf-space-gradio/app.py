@@ -22,6 +22,10 @@ sys.path[:0] = [str(HERE / "ml" / "src"), str(HERE / "backend" / "src")]
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 os.environ.setdefault("ELENS_MODEL_PATH", str(HERE / "models" / "crnn-bmod.keras"))
 os.environ.setdefault("ELENS_TRANSLATE_MODEL", str(HERE / "models" / "opus-mt-en-zh-ct2"))
+os.environ.setdefault(
+    "ELENS_DETECT_MODEL",
+    str(HERE / "models" / "ppocrv3-det" / "text_detection_en_ppocrv3_2023may.onnx"),
+)
 os.environ.setdefault("ELENS_RATE_LIMIT", "1")
 os.environ.setdefault("ELENS_TRUSTED_PROXY_HOPS", "1")
 
