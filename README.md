@@ -173,15 +173,15 @@ Docker SDK 的 Space 要付費，所以用免費的 Gradio SDK：`deploy/hf-spac
    uv run python deploy/build_hf_space.py --out D:/english-lens/hf-space-gradio --translate-model <翻譯模型資料夾>
    cd D:/english-lens/hf-space-gradio && git lfs install --local && git add -A && git commit -m "deploy" && git push
    ```
-   腳本會沿用 Space 原本 README 的 Gradio 版本（`sdk_version`）。
+   腳本會沿用 Space 原本 README 的 Gradio 版本（`sdk_version`）。token 只在 git 跳出登入視窗時貼上，不要寫進 clone 的網址（會留在 `.git/config`）。
 3. 建置完成後打開 `https://<帳號>-english-lens.hf.space/api/health` 應回 `{"status":"ok"}`。
 
 注意事項：
-- HF 的 Gradio 環境 Python 比本機舊，所以 `deploy/hf-space-gradio/requirements.txt` 不鎖版本（用 `tensorflow-cpu`），和本機 `uv.lock` 的版本不同。
+- HF 的 Gradio 環境 Python 比本機舊，所以 `deploy/hf-space-gradio/requirements.txt` 不鎖版本（用 `tensorflow-cpu`），和本機 `uv.lock` 的版本不同；後端與 ml 的程式要維持能在 Python 3.10～3.12 執行（不要用 3.13 以後才有的語法）。
 - HF 預設開 Gradio 的伺服器端渲染（SSR），會多起一個 Node 伺服器佔用 7860；`app.py` 把它關掉，API 才能用 7860。
 - ZeroGPU 要求程式裡至少有一個 `@spaces.GPU` 函式，`app.py` 放了一個不會被呼叫的；辨識只用 CPU。
 - 後端限流（`ELENS_RATE_LIMIT=1`，和 nginx 一樣：辨識每分鐘 10 次、拉正與翻譯 20 次）。`ELENS_TRUSTED_PROXY_HOPS=1` 表示從 `X-Forwarded-For` 右邊數來第 1 個是使用者 IP。
-- 跨網域：HF 的代理本身就會回 `Access-Control-Allow-Origin`；`ELENS_CORS_ORIGINS`（Space 的 Settings → Variables）可以再加上後端自己的設定。
+- 跨網域：實測沒設 `ELENS_CORS_ORIGINS` 時，預檢也會回 `Access-Control-Allow-Origin`（是 HF 代理還是 Gradio 加的沒查證）；也就是任何網站都能從瀏覽器呼叫這個 API，只靠限流擋濫用（沒有登入與個資）。之後若設 `ELENS_CORS_ORIGINS`，要確認回應沒有出現兩個 ACAO 標頭。
 - `deploy/hf-space/` 是 Docker SDK 版（付費方案用）：`build_hf_space.py --kind docker`。
 
 **前端（Render）**
