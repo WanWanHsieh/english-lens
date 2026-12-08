@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import io
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -13,7 +13,6 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from elens_backend.detect import TextMasker
 from elens_backend.paragraph import build_paragraphs, group_paragraphs
 from elens_backend.segment import LineBox, segment
-from elens_ml.evaluate import ImageRecognizer
 
 MAX_PIXELS = 40_000_000  # 約 4000 萬像素，一般手機照片綽綽有餘
 
@@ -37,11 +36,26 @@ class InvalidRegionError(ValueError):
 MAX_REGION_AREA_RATIO = 2.0  # 所有框加起來最多是整頁面積的幾倍：避免一堆整頁框讓工作量暴增
 
 
+LineEngine = Literal["crnn", "tesseract"]
+
+
+class TaggedText(NamedTuple):
+    """一行的辨識結果，附上實際用了哪個引擎（「自動」引擎逐行挑選時用）。"""
+
+    text: str
+    engine: LineEngine
+
+
+# 一次辨識一批文字行；可以只回傳文字，或回傳附引擎名稱的 TaggedText
+LineRecognizer = Callable[[Sequence[Image.Image]], Sequence[str | TaggedText]]
+
+
 @dataclass(frozen=True)
 class RecognizedLine:
     box: LineBox
     text: str
     paragraph: int
+    engine: LineEngine | None = None  # None：辨識器沒有逐行標示，就是請求指定的引擎
 
 
 @dataclass(frozen=True)
@@ -84,7 +98,7 @@ def _clip(region: LineBox, width: int, height: int) -> LineBox | None:
 
 def recognize_page(
     page: Image.Image,
-    recognize: ImageRecognizer,
+    recognize: LineRecognizer,
     *,
     regions: Sequence[LineBox] = (),
     all_columns: bool = False,
@@ -136,10 +150,12 @@ def recognize_page(
             crops.append(found.crop(sub, i))
             boxes.append(LineBox(box.left + area.left, box.top + area.top, box.width, box.height))
 
-    texts = recognize(crops) if crops else []
+    outputs = recognize(crops) if crops else []
+    texts = [out if isinstance(out, str) else out.text for out in outputs]
+    engines = [None if isinstance(out, str) else out.engine for out in outputs]
     paragraphs, labels = build_paragraphs(texts, groups)
     lines = [
-        RecognizedLine(box, text, label)
-        for box, text, label in zip(boxes, texts, labels, strict=True)
+        RecognizedLine(box, text, label, engine)
+        for box, text, label, engine in zip(boxes, texts, labels, engines, strict=True)
     ]
     return PageResult(gray.width, gray.height, lines, paragraphs)

@@ -39,6 +39,13 @@ function onLoad(event: Event) {
   natural.value = { width: img.naturalWidth, height: img.naturalHeight }
 }
 
+/** 「自動」時改用 Tesseract 的行數；其他引擎不顯示 */
+const tesseractLines = computed(() =>
+  props.result?.engine === 'auto'
+    ? props.result.lines.filter((line) => line.engine === 'tesseract').length
+    : 0,
+)
+
 const viewBox = computed(() =>
   props.result ? `0 0 ${props.result.width} ${props.result.height}` : undefined,
 )
@@ -134,6 +141,7 @@ function removeRegion(index: number) {
         :class="{
           active: line.paragraph >= 0 && line.paragraph === activeParagraph,
           empty: line.paragraph < 0,
+          tesseract: result.engine === 'auto' && line.engine === 'tesseract',
         }"
         @mouseenter="emit('hover', line.paragraph >= 0 ? line.paragraph : null)"
         @mouseleave="emit('hover', null)"
@@ -177,6 +185,10 @@ function removeRegion(index: number) {
     </figcaption>
     <figcaption v-else-if="result" class="caption">
       找到 {{ result.lines.length }} 行、{{ result.paragraphs.length }} 段
+      <template v-if="tesseractLines > 0">
+        （<span class="tesseract-key">橘色虛線</span> {{ tesseractLines }} 行沒把握，改用
+        Tesseract）
+      </template>
     </figcaption>
   </figure>
 </template>
@@ -237,6 +249,17 @@ img {
   fill-opacity: 0.35;
   stroke: var(--highlight-strong);
   stroke-opacity: 1;
+}
+
+.line.tesseract {
+  stroke: var(--tesseract-line);
+  stroke-opacity: 0.95;
+  stroke-dasharray: 6 3;
+}
+
+.tesseract-key {
+  color: var(--tesseract-line);
+  font-weight: 600;
 }
 
 .line.empty {

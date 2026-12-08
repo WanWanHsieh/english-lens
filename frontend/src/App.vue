@@ -114,6 +114,7 @@ watch(tab, (value) => {
 })
 
 const ENGINES = [
+  { value: 'auto', label: '自動' },
   { value: 'crnn', label: '我的模型（CRNN）' },
   { value: 'tesseract', label: 'Tesseract' },
 ] as const

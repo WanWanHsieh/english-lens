@@ -35,4 +35,11 @@ describe('ParagraphEditor', () => {
     expect(mountEditor().text()).not.toContain('還原')
     expect(mountEditor(true).text()).toContain('還原')
   })
+
+  it('labels the auto engine', () => {
+    const wrapper = mount(ParagraphEditor, {
+      props: { modelValue: ['x'], activeParagraph: null, edited: false, engine: 'auto' },
+    })
+    expect(wrapper.find('.head').text()).toContain('自動')
+  })
 })

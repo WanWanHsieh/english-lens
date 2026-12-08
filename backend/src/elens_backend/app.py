@@ -29,6 +29,7 @@ from elens_backend.pipeline import (
     ImageTooLargeError,
     InvalidImageError,
     InvalidRegionError,
+    LineEngine,
     load_page,
     recognize_page,
 )
@@ -87,6 +88,7 @@ class Line(BaseModel):
     box: Box
     text: str
     paragraph: int
+    engine: LineEngine = Field(description="這一行實際用的引擎（「自動」會逐行挑選）")
 
 
 class RecognizeResponse(BaseModel):
@@ -215,7 +217,7 @@ def create_app(
     @app.post("/api/recognize")
     def recognize(
         file: Annotated[UploadFile, File(description="整頁照片（JPG／PNG）")],
-        engine: Annotated[EngineName, Form()] = "crnn",
+        engine: Annotated[EngineName, Form()] = "auto",
         regions: Annotated[
             str | None,
             Form(
@@ -273,6 +275,7 @@ def create_app(
                     ),
                     text=line.text,
                     paragraph=line.paragraph,
+                    engine=line.engine or ("crnn" if engine == "auto" else engine),
                 )
                 for line in result.lines
             ],

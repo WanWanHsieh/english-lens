@@ -24,6 +24,18 @@ def greedy_decode(logits: npt.NDArray[np.floating]) -> list[str]:
     return texts
 
 
+def line_confidence(logits: npt.NDArray[np.floating]) -> float:
+    """一行的信心分數（0～1）：非 blank 的時間點上，最高類別機率的平均。
+
+    `logits` 形狀為 (time, classes)。整行都是 blank（沒認出字）時回傳 0。
+    """
+    shifted = logits.astype(np.float64) - logits.max(axis=-1, keepdims=True)
+    probs = np.exp(shifted) / np.exp(shifted).sum(axis=-1, keepdims=True)
+    best = probs.argmax(axis=-1)
+    kept = probs.max(axis=-1)[best != BLANK_INDEX]
+    return float(kept.mean()) if kept.size else 0.0
+
+
 def edit_distance(reference: Sequence[Hashable], hypothesis: Sequence[Hashable]) -> int:
     """Levenshtein 距離：把 hypothesis 改成 reference 最少要幾次插入、刪除、替換。"""
     previous = list(range(len(hypothesis) + 1))

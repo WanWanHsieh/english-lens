@@ -17,13 +17,20 @@ from PIL import Image, ImageOps
 
 from elens_ml.charset import normalize
 from elens_ml.lexicon import DEFAULT_BONUS, Lexicon, correct_line, log_softmax
-from elens_ml.metrics import character_error_rate, greedy_decode, word_error_rate
+from elens_ml.metrics import (
+    character_error_rate,
+    greedy_decode,
+    line_confidence,
+    word_error_rate,
+)
 from elens_ml.synth.dataset import LABELS_FILE, read_labels
 
 # 一次辨識一批圖片，回傳每張的文字
 Recognizer = Callable[[Sequence[Path]], list[str]]
 # 同上，但輸入是已載入的圖片（後端整頁辨識用）
 ImageRecognizer = Callable[[Sequence[Image.Image]], list[str]]
+# 同上，另外附每行的信心分數（0～1，見 `metrics.line_confidence`）
+ScoredRecognizer = Callable[[Sequence[Image.Image]], list[tuple[str, float]]]
 
 _DEFAULT_TESSERACT = Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
 
@@ -79,15 +86,16 @@ def tesseract_recognizer(executable: Path, scale: int = 2, border: int = 10) -> 
     return _from_paths(tesseract_image_recognizer(executable, scale, border))
 
 
-def crnn_image_recognizer(
+def crnn_scored_recognizer(
     model_path: Path,
     batch_size: int = 64,
     lexicon: Lexicon | None = None,
     bonus: float = DEFAULT_BONUS,
-) -> ImageRecognizer:
+) -> ScoredRecognizer:
     """載入訓練好的 CRNN；圖片用和訓練時相同的方式補白到固定寬度（太寬會壓窄）。
 
     給 `lexicon` 時，貪婪解碼後再用單字表修正不在表裡的字（見 `elens_ml.lexicon`）。
+    信心分數取自貪婪解碼（單字表修正前），用來判斷這行要不要交給別的引擎。
     """
     import keras
 
@@ -95,7 +103,7 @@ def crnn_image_recognizer(
 
     model = keras.models.load_model(model_path, compile=False)
 
-    def recognize(images: Sequence[Image.Image]) -> list[str]:
+    def recognize(images: Sequence[Image.Image]) -> list[tuple[str, float]]:
         if not images:
             return []
         batch = np.empty((len(images), IMAGE_HEIGHT, TRAIN_WIDTH, 1), dtype=np.uint8)
@@ -104,12 +112,27 @@ def crnn_image_recognizer(
         logits = np.asarray(model.predict(batch, batch_size=batch_size, verbose=0))
         # 和 Tesseract 一樣整理空白，比較才公平
         texts = [" ".join(text.split()) for text in greedy_decode(logits)]
-        if lexicon is None:
-            return texts
-        return [
-            correct_line(text, log_softmax(line), lexicon, bonus)
-            for text, line in zip(texts, logits, strict=True)
-        ]
+        if lexicon is not None:
+            texts = [
+                correct_line(text, log_softmax(line), lexicon, bonus)
+                for text, line in zip(texts, logits, strict=True)
+            ]
+        return [(text, line_confidence(line)) for text, line in zip(texts, logits, strict=True)]
+
+    return recognize
+
+
+def crnn_image_recognizer(
+    model_path: Path,
+    batch_size: int = 64,
+    lexicon: Lexicon | None = None,
+    bonus: float = DEFAULT_BONUS,
+) -> ImageRecognizer:
+    """同 `crnn_scored_recognizer`，只回傳文字。"""
+    scored = crnn_scored_recognizer(model_path, batch_size, lexicon, bonus)
+
+    def recognize(images: Sequence[Image.Image]) -> list[str]:
+        return [text for text, _ in scored(images)]
 
     return recognize
 

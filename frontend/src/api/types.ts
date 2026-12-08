@@ -1,6 +1,10 @@
 // 與後端 elens_backend/app.py 的回應模型一致
 
-export type EngineName = 'crnn' | 'tesseract'
+/** auto：每行先用我的模型，沒把握的行改用 Tesseract */
+export type EngineName = 'auto' | 'crnn' | 'tesseract'
+
+/** 一行實際用了哪個引擎 */
+export type LineEngine = 'crnn' | 'tesseract'
 
 export interface Box {
   left: number
@@ -14,6 +18,7 @@ export interface RecognizedLine {
   text: string
   /** 屬於第幾段；整段辨識不出文字時是 -1 */
   paragraph: number
+  engine: LineEngine
 }
 
 export interface RecognizeResponse {

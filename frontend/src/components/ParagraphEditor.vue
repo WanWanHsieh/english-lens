@@ -7,6 +7,12 @@ defineProps<{ activeParagraph: number | null; edited: boolean; engine: EngineNam
 const emit = defineEmits<{ hover: [paragraph: number | null]; reset: [] }>()
 const paragraphs = defineModel<string[]>({ required: true })
 
+const ENGINE_LABELS: Record<EngineName, string> = {
+  auto: '自動',
+  crnn: '我的模型',
+  tesseract: 'Tesseract',
+}
+
 function update(index: number, value: string) {
   const next = [...paragraphs.value]
   next[index] = value
@@ -19,7 +25,7 @@ function update(index: number, value: string) {
     <header class="head">
       <h2>辨識結果</h2>
       <NTag size="small" :bordered="false" round>
-        {{ engine === 'crnn' ? '我的模型' : 'Tesseract' }}
+        {{ ENGINE_LABELS[engine] }}
       </NTag>
       <span class="tip">辨識錯的地方可以直接修改</span>
       <NButton v-if="edited" size="small" quaternary @click="emit('reset')">還原</NButton>

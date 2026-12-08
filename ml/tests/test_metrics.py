@@ -6,6 +6,7 @@ from elens_ml.metrics import (
     character_error_rate,
     edit_distance,
     greedy_decode,
+    line_confidence,
     word_error_rate,
 )
 
@@ -39,6 +40,21 @@ def test_greedy_decode_merges_repeats_but_keeps_blank_separated_letters() -> Non
 
 def test_greedy_decode_all_blank_is_empty() -> None:
     assert greedy_decode(_one_hot_path([BLANK_INDEX] * 4)) == [""]
+
+
+def test_line_confidence_ignores_blank_frames() -> None:
+    (a,) = encode("a")
+    logits = np.zeros((3, NUM_CLASSES), dtype=np.float32)
+    logits[0, BLANK_INDEX] = 50.0  # blank 很確定，不算進分數
+    logits[1, a] = 50.0  # 很確定是 a
+    logits[2, a] = np.log(3.0)  # a 只略勝其他類別
+    sure = 1.0
+    unsure = 3.0 / (3.0 + NUM_CLASSES - 1)
+    assert line_confidence(logits) == pytest.approx((sure + unsure) / 2, rel=1e-6)
+
+
+def test_line_confidence_all_blank_is_zero() -> None:
+    assert line_confidence(_one_hot_path([BLANK_INDEX] * 4)[0]) == 0.0
 
 
 @pytest.mark.parametrize(

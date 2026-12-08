@@ -11,6 +11,7 @@
   --accent-tint: #e3efed;
   --highlight: #ffe58a;
   --highlight-strong: #e0a800;
+  --tesseract-line: #d9623b; /* 「自動」改用 Tesseract 的行 */
 
   --radius-md: 16px;
   --radius-pill: 999px;

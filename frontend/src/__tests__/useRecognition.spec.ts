@@ -11,8 +11,18 @@ const RESPONSE: RecognizeResponse = {
   text: 'Hello world\n\nSecond',
   paragraphs: ['Hello world', 'Second'],
   lines: [
-    { box: { left: 0, top: 0, width: 90, height: 20 }, text: 'Hello world', paragraph: 0 },
-    { box: { left: 0, top: 40, width: 50, height: 20 }, text: 'Second', paragraph: 1 },
+    {
+      box: { left: 0, top: 0, width: 90, height: 20 },
+      text: 'Hello world',
+      paragraph: 0,
+      engine: 'crnn',
+    },
+    {
+      box: { left: 0, top: 40, width: 50, height: 20 },
+      text: 'Second',
+      paragraph: 1,
+      engine: 'crnn',
+    },
   ],
 }
 
@@ -56,6 +66,7 @@ describe('useRecognition', () => {
     vi.stubGlobal('fetch', withFlatten(fetchMock))
     const { state } = setup()
 
+    expect(state.engine.value).toBe('auto')
     state.selectPhoto(photo)
     state.engine.value = 'tesseract'
     await state.run()

@@ -24,7 +24,7 @@ export function useRecognition() {
   )
   const photoUrl = computed(() => (showingFlattened.value ? flattenedUrl.value : originalUrl.value))
 
-  const engine = ref<EngineName>('crnn')
+  const engine = ref<EngineName>('auto')
   /** 使用者框的範圍（目前顯示那張圖的像素座標），依框的順序辨識 */
   const regions = ref<Box[]>([])
   /** 沒框時辨識所有欄；預設只留主欄 */

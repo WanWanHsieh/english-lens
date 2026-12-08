@@ -12,6 +12,7 @@ from elens_backend import pipeline, segment
 from elens_backend.app import create_app
 from elens_backend.dictionary import LookupResult
 from elens_backend.engines import Engines, EngineUnavailableError
+from elens_backend.pipeline import TaggedText
 from elens_ml.evaluate import ImageRecognizer
 
 PageMaker = Callable[[Sequence[Sequence[str]]], Image.Image]  # 見 conftest.make_page
@@ -31,7 +32,9 @@ def _unavailable() -> ImageRecognizer:
 
 @pytest.fixture
 def client() -> TestClient:
-    return TestClient(create_app(Engines({"crnn": _load_echo, "tesseract": _unavailable})))
+    return TestClient(
+        create_app(Engines({"auto": _load_echo, "crnn": _load_echo, "tesseract": _unavailable}))
+    )
 
 
 def _png(image: Image.Image) -> bytes:
@@ -108,11 +111,32 @@ def test_recognize_rejects_bad_regions(
     assert detail in response.json()["detail"]
 
 
-def test_recognize_defaults_to_my_model(client: TestClient) -> None:
+def test_recognize_defaults_to_auto(client: TestClient) -> None:
     page = _png(Image.new("L", (50, 50), 255))
     response = client.post("/api/recognize", files={"file": ("a.png", page, "image/png")})
     assert response.status_code == 200
-    assert response.json()["engine"] == "crnn"
+    assert response.json()["engine"] == "auto"
+
+
+def test_recognize_reports_engine_of_each_line(make_page: PageMaker) -> None:
+    def tagged(images: Sequence[Image.Image]) -> list[TaggedText]:
+        return [TaggedText("a", "crnn"), TaggedText("b", "tesseract")][: len(images)]
+
+    client = TestClient(create_app(Engines({"auto": lambda: tagged})))
+    page = _png(make_page([["First line"], ["Second line"]]))
+    response = client.post("/api/recognize", files={"file": ("a.png", page, "image/png")})
+    assert response.status_code == 200
+    assert [line["engine"] for line in response.json()["lines"]] == ["crnn", "tesseract"]
+
+
+def test_plain_engine_lines_report_requested_engine(
+    client: TestClient, make_page: PageMaker
+) -> None:
+    page = _png(make_page([["Some text"]]))
+    response = client.post(
+        "/api/recognize", files={"file": ("a.png", page, "image/png")}, data={"engine": "crnn"}
+    )
+    assert [line["engine"] for line in response.json()["lines"]] == ["crnn"]
 
 
 def test_recognize_rejects_non_images(client: TestClient) -> None:
@@ -180,7 +204,7 @@ def test_recognize_reports_timeout(make_page: PageMaker) -> None:
     def load_slow() -> ImageRecognizer:
         return slow
 
-    client = TestClient(create_app(Engines({"crnn": load_slow})))
+    client = TestClient(create_app(Engines({"auto": load_slow})))
     page = _png(make_page([["Some text"]]))
     response = client.post("/api/recognize", files={"file": ("a.png", page, "image/png")})
     assert response.status_code == 504
@@ -193,7 +217,7 @@ def test_recognize_reports_engine_crash(make_page: PageMaker) -> None:
     def load_broken() -> ImageRecognizer:
         return broken
 
-    client = TestClient(create_app(Engines({"crnn": load_broken})))
+    client = TestClient(create_app(Engines({"auto": load_broken})))
     page = _png(make_page([["Some text"]]))
     response = client.post("/api/recognize", files={"file": ("a.png", page, "image/png")})
     assert response.status_code == 502

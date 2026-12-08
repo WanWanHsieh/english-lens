@@ -11,9 +11,14 @@ const RESULT: RecognizeResponse = {
   text: 'a\n\nb',
   paragraphs: ['a', 'b'],
   lines: [
-    { box: { left: 10, top: 20, width: 100, height: 30 }, text: 'a', paragraph: 0 },
-    { box: { left: 10, top: 80, width: 100, height: 30 }, text: '', paragraph: -1 },
-    { box: { left: 10, top: 140, width: 100, height: 30 }, text: 'b', paragraph: 1 },
+    { box: { left: 10, top: 20, width: 100, height: 30 }, text: 'a', paragraph: 0, engine: 'crnn' },
+    { box: { left: 10, top: 80, width: 100, height: 30 }, text: '', paragraph: -1, engine: 'crnn' },
+    {
+      box: { left: 10, top: 140, width: 100, height: 30 },
+      text: 'b',
+      paragraph: 1,
+      engine: 'tesseract',
+    },
   ],
 }
 
@@ -29,6 +34,23 @@ describe('PagePreview', () => {
     expect(rects[2]!.classes()).toContain('active')
     expect(rects[1]!.classes()).toContain('empty')
     expect(wrapper.text()).toContain('找到 3 行、2 段')
+  })
+
+  it('marks lines that the auto engine sent to Tesseract', () => {
+    const wrapper = mount(PagePreview, {
+      props: { photoUrl: 'blob:x', result: { ...RESULT, engine: 'auto' }, activeParagraph: null },
+    })
+    const rects = wrapper.findAll('rect')
+    expect(rects.map((rect) => rect.classes().includes('tesseract'))).toEqual([false, false, true])
+    expect(wrapper.text()).toContain('1 行沒把握，改用 Tesseract')
+  })
+
+  it('does not mark lines when an engine was chosen by hand', () => {
+    const wrapper = mount(PagePreview, {
+      props: { photoUrl: 'blob:x', result: RESULT, activeParagraph: null },
+    })
+    expect(wrapper.findAll('rect.tesseract')).toHaveLength(0)
+    expect(wrapper.text()).not.toContain('改用 Tesseract')
   })
 
   it('reports hovered paragraph, ignoring lines without text', async () => {
