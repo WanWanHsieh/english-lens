@@ -20,7 +20,7 @@ sys.path[:0] = [str(HERE / "ml" / "src"), str(HERE / "backend" / "src")]
 
 # 和 deploy/hf-space/Dockerfile 一樣的設定；ELENS_CORS_ORIGINS 在 Space 的 Settings → Variables 設定
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
-os.environ.setdefault("ELENS_MODEL_PATH", str(HERE / "models" / "crnn-bmod.keras"))
+os.environ.setdefault("ELENS_MODEL_PATH", str(HERE / "models" / "crnn-hand2.keras"))
 os.environ.setdefault("ELENS_TRANSLATE_MODEL", str(HERE / "models" / "opus-mt-en-zh-ct2"))
 os.environ.setdefault(
     "ELENS_DETECT_MODEL",

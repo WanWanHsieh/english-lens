@@ -26,7 +26,7 @@ RUN apt-get update \
 RUN useradd --create-home --uid 1000 elens
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
-COPY models/crnn-bmod.keras /app/models/crnn-bmod.keras
+COPY models/crnn-hand2.keras /app/models/crnn-hand2.keras
 COPY models/opus-mt-en-zh-ct2 /app/translate-model
 COPY models/ppocrv3-det /app/models/ppocrv3-det
 ENV PATH="/app/.venv/bin:$PATH" \
@@ -34,7 +34,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
     TF_CPP_MIN_LOG_LEVEL=2 \
     ELENS_HOST=0.0.0.0 \
     ELENS_PORT=7860 \
-    ELENS_MODEL_PATH=/app/models/crnn-bmod.keras \
+    ELENS_MODEL_PATH=/app/models/crnn-hand2.keras \
     ELENS_TRANSLATE_MODEL=/app/translate-model \
     ELENS_DETECT_MODEL=/app/models/ppocrv3-det/text_detection_en_ppocrv3_2023may.onnx \
     ELENS_RATE_LIMIT=1 \

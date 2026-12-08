@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 _TESSERACT_ERRORS = (subprocess.SubprocessError, OSError)
 
 EngineName = Literal["auto", "crnn", "tesseract"]
-DEFAULT_MODEL_PATH = Path("models/crnn-bmod.keras")
+DEFAULT_MODEL_PATH = Path("models/crnn-hand2.keras")
 # 「自動」引擎：哪些行改用 Tesseract（在 B-MOD 驗證組與威利書照片上調出來，見 README）
 AUTO_MAX_CONFIDENCE = 0.98  # CRNN 信心分數低於這個值才考慮換
 AUTO_MIN_TESSERACT_WORDS = 0.9  # Tesseract 的結果至少九成是字典裡的字

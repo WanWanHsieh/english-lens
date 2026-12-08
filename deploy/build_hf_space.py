@@ -110,7 +110,7 @@ def build(
         shutil.copy2(ROOT / package / "pyproject.toml", out / package / "pyproject.toml")
         shutil.copytree(ROOT / package / "src", out / package / "src", ignore=_ignore)
     (out / "models").mkdir()
-    shutil.copy2(model, out / "models" / "crnn-bmod.keras")
+    shutil.copy2(model, out / "models" / "crnn-hand2.keras")
     target = out / "models" / "opus-mt-en-zh-ct2"
     target.mkdir()
     for name in (*TRANSLATE_FILES, "README.md"):
@@ -129,7 +129,7 @@ def build(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--model", type=Path, default=ROOT / "models" / "crnn-bmod.keras")
+    parser.add_argument("--model", type=Path, default=ROOT / "models" / "crnn-hand2.keras")
     parser.add_argument(
         "--translate-model", type=Path, default=ROOT / "models" / "opus-mt-en-zh-ct2"
     )

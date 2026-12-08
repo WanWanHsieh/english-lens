@@ -16,11 +16,11 @@
 - **中文翻譯**：「翻譯」分頁一段英文對一段中文，點段落會標亮對應的英文和照片上的行。用離線模型（opus-mt-en-zh）翻譯，再以 OpenCC 轉成台灣繁體用詞；改了文字要按「重新翻譯」。
 
 ## 快速開始（Docker）
-需要 Docker Desktop。CRNN 模型檔不放進 git，請先從 [Release v2.0.0](https://github.com/WanWanHsieh/english-lens/releases/tag/v2.0.0) 下載 `crnn-bmod.keras`（約 30 MB）放到 `models/`；沒有模型時只能用 Tesseract。
+需要 Docker Desktop。CRNN 模型檔不放進 git，請先從 [Release v2.4.0](https://github.com/WanWanHsieh/english-lens/releases/tag/v2.4.0) 下載 `crnn-hand2.keras`（約 30 MB）放到 `models/`；沒有模型時只能用 Tesseract。
 模型以 B-MOD 資料集微調，**僅供非商業研究與展示**。
 
 ```bash
-gh release download v2.0.0 --repo WanWanHsieh/english-lens --pattern crnn-bmod.keras --dir models
+gh release download v2.4.0 --repo WanWanHsieh/english-lens --pattern crnn-hand2.keras --dir models
 ```
 
 翻譯模型（選用，約 80 MB）也不放進 git；沒有時「翻譯」分頁會顯示找不到模型，其他功能照常。
@@ -111,6 +111,22 @@ CER＝字元錯誤率、WER＝單字錯誤率，越低越好。WER 可能超過 
 - 黑底白字（v2.3）：每塊偵測到的文字區塊各自判斷深淺，大部分是深色就先反白再切行、切圖，
   例如童書清單上的 `CHECKLIST` 標題。有偵測時主欄上下多收到 6 個字高，離內文較遠的標題也會被收進來。
 
+### 加入手寫風字型（v2.4）
+實拍《威利在哪裡？》最後一頁（手寫風大寫字）時，切行完全正確，但 CRNN 的 CER 有 23.6%：合成資料只有印刷體字型，
+全大寫的行也只佔 3%。合成資料加入 6 套 Windows 手寫風字型（Kristen ITC、Comic Sans、Ink Free、Segoe Print、
+MV Boli、Bradley Hand），這些行七成是全大寫，從 B-MOD 微調好的模型接著訓練，並混入印刷體與 B-MOD 真實照片，避免忘掉原本會的。
+
+| 模型（CER；B-MOD 為評估組各 1,000 行） | easy | medium | hard | 威利書 12 行 |
+|---|---|---|---|---|
+| crnn-bmod（v2.0～v2.3） | 1.52% | 9.90% | 39.24% | 23.64% |
+| crnn-hand：手寫風 2 萬＋印刷 2 萬＋B-MOD 2 萬行，3 epoch | 變差 | 變差 | 略好 | 16.73% |
+| **crnn-hand2**：再加手寫風 2 萬、B-MOD 1 萬行，學習率 2e-4，3 epoch | **1.36%** | **8.37%** | **34.85%** | **14.91%** |
+
+- 第一輪威利書進步了，但 B-MOD easy、medium 變差（CER 多 0.3～0.5 個百分點，用的是另一套評估腳本，只拿來比較兩個模型），
+  依事先訂的標準不採用。第二輪多放真實照片、降低學習率接著訓練，B-MOD 三個難度和威利書都進步，v2.4 起改用 crnn-hand2。
+- B-MOD 也進步，推測主要來自多放的真實照片和較長的訓練，不全是手寫風字型的功勞（沒有做對照實驗）。
+- 字中間多空格（`AR E`）、K／H 認成 M 仍常見；手寫風資料只有 4 萬行、只用 CPU 訓練（一輪約 7～8 小時），之後不再加碼。
+
 ### 自動挑引擎（v2.4）
 實拍的童書（《威利在哪裡？》最後一頁，手寫風大寫字）上，CRNN 的 CER 是 23.6%、Tesseract 只有 0.7%；
 但在模糊的手機照片（B-MOD）上剛好相反，Tesseract 差了好幾倍。所以預設的「自動」引擎逐行挑選：
@@ -119,16 +135,17 @@ CER＝字元錯誤率、WER＝單字錯誤率，越低越好。WER 可能超過 
 2. 信心低於 0.98、而且結果中字典單字不到 85% 的行，才請 Tesseract 再認一次。
 3. Tesseract 的結果九成以上是字典單字、長度和 CRNN 差不到 15%，才採用。
 
-| 資料（CER／WER） | 我的模型 | Tesseract | **自動** | 改用 Tesseract |
+| 資料（CER／WER；模型 crnn-hand2） | 我的模型 | Tesseract | **自動** | 改用 Tesseract |
 |---|---|---|---|---|
-| B-MOD 評估組 easy（1,000 行） | 1.52%／5.28% | 22.75%／37.43% | **1.46%／5.09%** | 8 行 |
-| B-MOD 評估組 medium（1,000 行） | 9.90%／28.12% | 54.67%／78.02% | **9.89%／28.02%** | 11 行 |
-| B-MOD 評估組 hard（1,000 行） | 39.24%／76.70% | 82.07%／99.51% | **39.22%／76.64%** | 5 行 |
-| 威利書最後一頁（12 行） | 23.64%／87.04% | 0.73%／5.56% | **11.64%／44.44%** | 6 行 |
+| B-MOD 評估組 easy（1,000 行） | 1.36%／4.86% | 22.75%／37.43% | **1.24%／4.42%** | 6 行 |
+| B-MOD 評估組 medium（1,000 行） | 8.37%／24.62% | 54.67%／78.02% | **8.36%／24.50%** | 8 行 |
+| B-MOD 評估組 hard（1,000 行） | **34.85%／71.92%** | 82.07%／99.51% | 34.86%／71.93% | 6 行 |
+| 威利書最後一頁（12 行） | 14.91%／66.67% | 0.73%／5.56% | **6.55%／35.19%** | 5 行 |
 
 - **只看信心分數不夠**：CRNN 沒把握的行有兩種——照片太糊（Tesseract 錯得更多）和沒看過的字型（Tesseract 反而對）。
   在 B-MOD 驗證組上，不管門檻設多少，只看信心分數都讓成績變差；加上「字典單字比例」和「長度相近」才分得開。
-- 參數在 B-MOD **驗證組**和威利書這 12 行上調整，上表的 B-MOD 是沒用來調參數的評估組；威利書的數字可能偏樂觀。
+- 參數是用 crnn-bmod 在 B-MOD **驗證組**和威利書這 12 行上調的，上表的 B-MOD 是沒用來調參數的評估組；威利書的數字可能偏樂觀。
+  （用 crnn-bmod 時：B-MOD 三組 1.52→1.46%、9.90→9.89%、39.24→39.22%，威利書 23.64→11.64%。）
 - 字典比例會去掉撇號（`don't` 算成 `dont`），縮寫、人名都算「不在字典」，Tesseract 那行比較難被採用，是刻意偏保守。
 - 代價：要多跑 Tesseract 的行，每行約多 0.2 秒；Tesseract 逾時或失敗時保留 CRNN 的結果。
 
@@ -141,7 +158,7 @@ CER＝字元錯誤率、WER＝單字錯誤率，越低越好。WER 可能超過 
   Tesseract 每行都要重新啟動一次程式，CRNN 是整批推論，所以這個差距包含呼叫方式的差異，不全是模型本身的速度。
 
 ### 量測方式與限制
-- 評估指令：`uv run elens-ml evaluate --data <資料夾> --model models/crnn-bmod.keras`。
+- 評估指令：`uv run elens-ml evaluate --data <資料夾> --model models/crnn-hand2.keras`。
   CRNN 用貪婪解碼，沒有字典或語言模型；Tesseract 用 `--psm 7`（單行模式），圖片放大 2 倍並加白邊。
 - B-MOD 官方排行榜用的是不公開答案的測試組，這裡用的是驗證組，**數字不能直接和排行榜比**。
 - 合成驗證集和訓練資料來自同一套文字來源和字型，成績偏樂觀，只用來確認模型沒有退步。
@@ -170,7 +187,7 @@ uv run pytest
 ### 本機開發模式（不用 Docker）
 另外需要 Node.js 22 與 Tesseract 5（要用 Tesseract 引擎時）。
 ```bash
-uv run elens-backend            # 後端 http://127.0.0.1:8000，模型預設讀 models/crnn-bmod.keras
+uv run elens-backend            # 後端 http://127.0.0.1:8000，模型預設讀 models/crnn-hand2.keras
 cd frontend && npm install && npm run dev   # 前端 http://localhost:5173，/api 自動轉給後端
 ```
 環境變數：`ELENS_MODEL_PATH`（模型路徑）、`ELENS_TRANSLATE_MODEL`（翻譯模型資料夾，預設 `models/opus-mt-en-zh-ct2`）、`ELENS_DETECT_MODEL`（文字偵測模型，預設 `models/ppocrv3-det/text_detection_en_ppocrv3_2023may.onnx`）、`ELENS_DETECT=0`（關掉文字偵測）、`ELENS_HOST`／`ELENS_PORT`（後端位址）、`TESSERACT_CMD`（Tesseract 執行檔）；部署用的 `ELENS_CORS_ORIGINS`、`ELENS_RATE_LIMIT`、`ELENS_TRUSTED_PROXY_HOPS` 見「部署」。
