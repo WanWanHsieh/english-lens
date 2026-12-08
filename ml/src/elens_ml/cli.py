@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from elens_ml.synth.corpus import TextSampler, load_sentences, load_toeic_examples
 from elens_ml.synth.dataset import generate, make_preview
-from elens_ml.synth.fonts import default_font_dir, find_fonts
+from elens_ml.synth.fonts import FONT_SETS, default_font_dir, find_fonts
 from elens_ml.synth.render import RenderConfig
+
+
+def _ratio(text: str) -> float:
+    value = float(text)
+    if not 0 <= value <= 1:
+        raise argparse.ArgumentTypeError("要介於 0 到 1 之間")
+    return value
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -21,6 +29,12 @@ def _build_parser() -> argparse.ArgumentParser:
     synth.add_argument("--count", type=int, default=200, help="圖片張數")
     synth.add_argument("--seed", type=int, default=0, help="亂數種子（相同種子產生相同資料）")
     synth.add_argument("--font-dir", type=Path, default=None, help="字型資料夾")
+    synth.add_argument(
+        "--font-set", choices=sorted(FONT_SETS), default="print", help="字型組：印刷體或手寫風"
+    )
+    synth.add_argument(
+        "--upper-ratio", type=_ratio, default=None, help="轉成全大寫的比例（預設 0.03）"
+    )
     synth.add_argument("--no-augment", action="store_true", help="不加干擾，只畫乾淨文字")
     synth.add_argument("--preview", action="store_true", help="另外輸出 preview.png")
 
@@ -73,13 +87,18 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _run_synth(args: argparse.Namespace) -> None:
-    fonts = find_fonts(args.font_dir or default_font_dir())
+    fonts = find_fonts(args.font_dir or default_font_dir(), FONT_SETS[args.font_set])
     sentences = load_sentences()
+    sampler = TextSampler(sentences, extra_sentences=load_toeic_examples())
+    if args.upper_ratio is not None:
+        # 標題式大寫和全大寫共用比例上限，全大寫調高時把標題式讓出來
+        title_ratio = min(sampler.title_ratio, 1 - args.upper_ratio)
+        sampler = replace(sampler, upper_ratio=args.upper_ratio, title_ratio=title_ratio)
     labels_path = generate(
         args.out,
         args.count,
         fonts=fonts,
-        sampler=TextSampler(sentences, extra_sentences=load_toeic_examples()),
+        sampler=sampler,
         seed=args.seed,
         config=RenderConfig(augment=not args.no_augment),
     )

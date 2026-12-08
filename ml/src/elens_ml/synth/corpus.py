@@ -89,8 +89,8 @@ class TextSampler:
         ratios = (self.number_ratio, self.template_ratio, self.extra_ratio)
         if any(r < 0 for r in ratios) or sum(ratios) > 1:
             raise ValueError("各來源比例要 >= 0，且加總不能超過 1")
-        if self.upper_ratio + self.title_ratio > 1:
-            raise ValueError("upper_ratio 加 title_ratio 不能超過 1")
+        if self.upper_ratio < 0 or self.title_ratio < 0 or self.upper_ratio + self.title_ratio > 1:
+            raise ValueError("upper_ratio、title_ratio 要 >= 0，且加總不能超過 1")
 
     def sample(self, rng: random.Random) -> str:
         return self._change_case(self._pick_text(rng), rng)

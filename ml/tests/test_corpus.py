@@ -49,6 +49,8 @@ def test_invalid_arguments() -> None:
         TextSampler(["some text here"], number_ratio=0.6, template_ratio=0.6)
     with pytest.raises(ValueError, match="upper_ratio"):
         TextSampler(["some text here"], upper_ratio=0.6, title_ratio=0.6)
+    with pytest.raises(ValueError, match="upper_ratio"):
+        TextSampler(["some text here"], upper_ratio=1.5, title_ratio=-0.5)
 
 
 def test_toeic_examples_are_clean() -> None:
