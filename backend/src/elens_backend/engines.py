@@ -29,6 +29,9 @@ from elens_ml.lexicon import Lexicon, load_lexicon
 
 logger = logging.getLogger(__name__)
 
+# 寫成元組常數：`except A, B:` 只有 Python 3.14 支援，HF Space 跑的是 3.12
+_TESSERACT_ERRORS = (subprocess.SubprocessError, OSError)
+
 EngineName = Literal["auto", "crnn", "tesseract"]
 DEFAULT_MODEL_PATH = Path("models/crnn-bmod.keras")
 # 「自動」引擎：哪些行改用 Tesseract（在 B-MOD 驗證組與威利書照片上調出來，見 README）
@@ -133,7 +136,7 @@ def auto_recognizer(
         if unsure:
             try:
                 second = tesseract([images[i] for i in unsure])
-            except subprocess.SubprocessError, OSError:
+            except _TESSERACT_ERRORS:
                 # Tesseract 逾時或執行失敗：CRNN 已經認好了，不讓整頁失敗
                 logger.warning("自動引擎：Tesseract 失敗，改用 CRNN 的結果", exc_info=True)
                 return results
