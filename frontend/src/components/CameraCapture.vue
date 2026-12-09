@@ -21,8 +21,10 @@ const CONSTRAINTS: MediaStreamConstraints = {
   audio: false,
   video: {
     facingMode: { ideal: 'environment' },
-    width: { ideal: 3840 },
-    height: { ideal: 2160 },
+    // 手機感光元件是 4:3；要 16:9 會被裁成直立 9:16，框太長太窄，也不像書頁
+    width: { ideal: 4032 },
+    height: { ideal: 3024 },
+    aspectRatio: { ideal: 4 / 3 },
   },
 }
 

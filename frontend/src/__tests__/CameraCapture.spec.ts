@@ -59,6 +59,7 @@ describe('CameraCapture', () => {
     expect((constraints.video as MediaTrackConstraints).facingMode).toEqual({
       ideal: 'environment',
     })
+    expect((constraints.video as MediaTrackConstraints).aspectRatio).toEqual({ ideal: 4 / 3 })
     expect(document.body.querySelector('.guide')).not.toBeNull()
     expect(document.body.querySelector<HTMLButtonElement>('.shutter')!.disabled).toBe(false)
 
