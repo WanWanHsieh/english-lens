@@ -110,3 +110,29 @@ def test_split_list_items_separates_a_title_and_checklist() -> None:
     boxes = [LineBox(424, 760, 196, 46), LineBox(356, 828, 322, 59), LineBox(360, 872, 402, 72)]
     texts = ["CHECKLIST", "A row in height order", "A person wearing a red tie"]
     assert split_list_items(boxes, texts, [0, 0, 0]) == [0, 1, 2]
+
+
+def test_group_paragraphs_splits_spaced_out_dialogue_but_keeps_wrapped_lines() -> None:
+    # 課本對話：每句之間空一個多行高，最後一句太長換行（行距很小）
+    tops = [0, 125, 250, 375, 500, 560]  # 句與句之間空 1.5 行高，換行只空 0.2 行高
+    boxes = [LineBox(0, top, 400, 50) for top in tops]
+    assert group_paragraphs(boxes) == [0, 1, 2, 3, 4, 4]
+
+
+def test_group_paragraphs_splits_dialogue_without_wrapped_lines() -> None:
+    boxes = [
+        LineBox(0, top, 400, 50) for top in (0, 115, 230, 345)
+    ]  # 每句之間空 1.3 行高，沒有換行的句子
+    assert group_paragraphs(boxes) == [0, 1, 2, 3]
+
+
+def test_group_paragraphs_keeps_evenly_spaced_prose_together() -> None:
+    boxes = [LineBox(0, top, 400, 50) for top in (0, 72, 146, 218, 292)]  # 行距約 0.45 行高
+    assert group_paragraphs(boxes) == [0, 0, 0, 0, 0]
+
+
+def test_group_paragraphs_ignores_overlapping_boxes_as_wrap_reference() -> None:
+    # 內文行距 0.56 行高，其中一對行框重疊（行距 0）：不能因此把每行拆開
+    tops = [0, 78, 128, 206, 284, 362]
+    boxes = [LineBox(0, top, 400, 50) for top in tops]
+    assert group_paragraphs(boxes) == [0, 0, 0, 0, 0, 0]

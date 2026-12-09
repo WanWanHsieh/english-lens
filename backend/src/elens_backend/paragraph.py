@@ -9,6 +9,9 @@ from statistics import median
 from elens_backend.segment import LineBox
 
 _PARAGRAPH_GAP_RATIO = 1.6  # 行距超過一般行距這麼多倍就當作新段落
+_WRAP_GAP_RATIO = 1.8  # 行距超過「最小行距」這麼多倍也分段（對話頁：句與句之間空很開）
+_BLANK_LINE_RATIO = 1.2  # 空白超過 1.2 行高就分段（實拍內文都在 0.6 以下，對話頁 1.24 以上）
+_MIN_GAP_FLOOR = 0.3  # 最小行距至少算行高的這個比例，避免框重疊（行距 0）時什麼都分段
 _SHORT_LINE_RATIO = 1.0  # 行尾離段落右緣超過「行高 × 這個值」才算沒寫滿
 _CONTINUES = ("-", "—", "/", ",", ";", "&")  # 這些結尾表示句子明顯還沒完，不斷段
 _ENDS_SENTENCE = (".", "!", "?", ":", '"', "'", ")")
@@ -46,11 +49,22 @@ def group_paragraphs(boxes: Sequence[LineBox]) -> list[int]:
     # 一般行距：取由小到大第 25% 的行距（段落少時中位數會被段落間距拉高）；
     # 至少用行高的一部分當底，避免行距很小時任何差異都分段
     lower_quartile = sorted(gaps)[len(gaps) // 4] if gaps else 0
-    typical_gap = max(lower_quartile, median(heights) * 0.3)
+    floor = median(heights) * _MIN_GAP_FLOOR
+    typical_gap = max(lower_quartile, floor)
+    # 對話、課本例句：每句之間空很開，只有一句太長換行時才靠得近（Yes it is. It's the best one /
+    # these days!）。最小的行距就是「同一句換行」的距離，明顯比它大的都是句與句之間，分段。
+    # 行距 0 是框重疊（雜訊、標點），不是換行，不拿來當基準
+    positive = [gap for gap in gaps if gap > 0]
+    wrap_gap = max(min(positive), floor) if positive else floor
+    blank_line = median(heights) * _BLANK_LINE_RATIO
     paragraph = 0
     labels = [0]
     for gap in gaps:
-        if gap > typical_gap * _PARAGRAPH_GAP_RATIO:
+        if (
+            gap > typical_gap * _PARAGRAPH_GAP_RATIO
+            or gap > wrap_gap * _WRAP_GAP_RATIO
+            or gap > blank_line
+        ):
             paragraph += 1
         labels.append(paragraph)
     return labels
