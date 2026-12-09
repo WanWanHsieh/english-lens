@@ -14,8 +14,14 @@ const props = defineProps<{
   sentences: readonly Sentence[]
   current: number | null
   selected: WordPick | null
+  /** 正在只念哪一段（按段落喇叭開始的）；沒有就是 null */
+  speaking?: number | null
 }>()
-const emit = defineEmits<{ select: [index: number]; word: [pick: WordPick] }>()
+const emit = defineEmits<{
+  select: [index: number]
+  word: [pick: WordPick]
+  paragraph: [index: number]
+}>()
 
 const byParagraph = computed(() => {
   const groups: Sentence[][] = []
@@ -47,31 +53,44 @@ watch(
   <div ref="root" class="reading" lang="en">
     <!-- 點單字查字典；點字與字之間（標點、空白）或用鍵盤 Enter 從那句開始念。
          朗讀時照片上跟著標亮正在念的段落；不用 hover，觸控裝置上 mouseleave 不一定觸發 -->
-    <p v-for="group in byParagraph" :key="group[0]!.paragraph">
-      <template v-for="sentence in group" :key="sentence.index">
-        <span
-          class="sentence"
-          :class="{ current: sentence.index === current }"
-          :data-sentence="sentence.index"
-          role="button"
-          tabindex="0"
-          :aria-current="sentence.index === current ? 'true' : undefined"
-          title="點單字查字典；點標點或按 Enter 從這句開始念"
-          @click="emit('select', sentence.index)"
-          @keydown.enter.prevent="emit('select', sentence.index)"
-          @keydown.space.prevent="emit('select', sentence.index)"
-          ><template v-for="(token, t) in tokens[sentence.index]" :key="t"
-            ><span
-              v-if="token.isWord"
-              class="word"
-              :class="{ selected: isSelected(sentence.index, t) }"
-              @click.stop="emit('word', { sentence: sentence.index, token: t, text: token.text })"
-              >{{ token.text }}</span
-            ><template v-else>{{ token.text }}</template></template
-          ></span
-        >{{ ' ' }}
-      </template>
-    </p>
+    <div v-for="group in byParagraph" :key="group[0]!.paragraph" class="paragraph">
+      <p>
+        <template v-for="sentence in group" :key="sentence.index">
+          <span
+            class="sentence"
+            :class="{ current: sentence.index === current }"
+            :data-sentence="sentence.index"
+            role="button"
+            tabindex="0"
+            :aria-current="sentence.index === current ? 'true' : undefined"
+            title="點單字查字典；點標點或按 Enter 從這句開始念"
+            @click="emit('select', sentence.index)"
+            @keydown.enter.prevent="emit('select', sentence.index)"
+            @keydown.space.prevent="emit('select', sentence.index)"
+            ><template v-for="(token, t) in tokens[sentence.index]" :key="t"
+              ><span
+                v-if="token.isWord"
+                class="word"
+                :class="{ selected: isSelected(sentence.index, t) }"
+                @click.stop="emit('word', { sentence: sentence.index, token: t, text: token.text })"
+                >{{ token.text }}</span
+              ><template v-else>{{ token.text }}</template></template
+            ></span
+          >{{ ' ' }}
+        </template>
+      </p>
+      <!-- 只念這一段，念完就停；正在念這段時變成停止 -->
+      <button
+        type="button"
+        class="speak"
+        :class="{ active: speaking === group[0]!.paragraph }"
+        :aria-label="speaking === group[0]!.paragraph ? '停止念這段' : '念這段'"
+        :title="speaking === group[0]!.paragraph ? '停止' : '只念這段'"
+        @click="emit('paragraph', group[0]!.paragraph)"
+      >
+        {{ speaking === group[0]!.paragraph ? '⏹' : '🔊' }}
+      </button>
+    </div>
   </div>
 </template>
 
@@ -83,8 +102,39 @@ watch(
   color: var(--ink);
 }
 
-p {
+.paragraph {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
   margin: 0 0 1em;
+}
+
+p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.speak {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: transparent;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.speak:hover,
+.speak.active {
+  background: var(--highlight);
+}
+
+.speak:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .sentence {

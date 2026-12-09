@@ -48,6 +48,14 @@ export function useSpeech(sentences: Readonly<Ref<readonly Sentence[]>>) {
   const state = ref<SpeechState>('idle')
   /** 正在念（或暫停在）第幾句 */
   const current = ref<number | null>(null)
+  /** 只念一段時，念完這句（含）就停；null 表示一路念到最後 */
+  const stopAfter = ref<number | null>(null)
+  /** 正在只念（或暫停在）哪一段；朗讀全文時是 null */
+  const paragraph = computed(() =>
+    stopAfter.value !== null && current.value !== null
+      ? (sentences.value[current.value]?.paragraph ?? null)
+      : null,
+  )
   const voices = shallowRef<SpeechSynthesisVoice[]>([])
   const voice = computed(() => pickVoice(voices.value, accent.value))
   /** 找不到所選口音的語音，改用其他英文語音 */
@@ -75,6 +83,7 @@ export function useSpeech(sentences: Readonly<Ref<readonly Sentence[]>>) {
     if (!sentence) {
       state.value = 'idle'
       current.value = null
+      stopAfter.value = null
       return
     }
     current.value = index
@@ -84,7 +93,9 @@ export function useSpeech(sentences: Readonly<Ref<readonly Sentence[]>>) {
     utterance.voice = voice.value
     utterance.rate = rate.value
     utterance.onend = () => {
-      if (mine === generation && state.value === 'playing') speakAt(index + 1)
+      if (mine !== generation || state.value !== 'playing') return
+      if (stopAfter.value !== null && index >= stopAfter.value) stop()
+      else speakAt(index + 1)
     }
     utterance.onerror = (event) => {
       if (mine !== generation) return // 自己取消的（換句、暫停、停止）
@@ -100,8 +111,20 @@ export function useSpeech(sentences: Readonly<Ref<readonly Sentence[]>>) {
     synth.speak(utterance)
   }
 
+  /** 不給位置：從目前這句繼續（暫停後繼續，只念一段的也照樣念完那段就停）；給位置：從那句一路念下去 */
   function play(from?: number) {
+    if (from !== undefined || state.value === 'idle') stopAfter.value = null
     speakAt(from ?? current.value ?? 0)
+  }
+
+  /** 只念第幾段，念完就停 */
+  function playParagraph(index: number) {
+    const members = sentences.value.filter((sentence) => sentence.paragraph === index)
+    const first = members[0]
+    const last = members.at(-1)
+    if (!first || !last) return
+    stopAfter.value = last.index
+    speakAt(first.index)
   }
 
   function pause() {
@@ -120,6 +143,7 @@ export function useSpeech(sentences: Readonly<Ref<readonly Sentence[]>>) {
     synth?.cancel()
     state.value = 'idle'
     current.value = null
+    stopAfter.value = null
   }
 
   function toggle() {
@@ -176,7 +200,9 @@ export function useSpeech(sentences: Readonly<Ref<readonly Sentence[]>>) {
     current,
     voice,
     accentFallback,
+    paragraph,
     play,
+    playParagraph,
     pause,
     stop,
     toggle,

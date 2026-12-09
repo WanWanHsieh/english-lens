@@ -96,6 +96,34 @@ describe('useSpeech', () => {
     expect(speech.current.value).toBeNull()
   })
 
+  it('reads only one paragraph and stops at its end', () => {
+    const { speech } = setup(['Zero.', 'One. Two.', 'Three.'])
+    speech.playParagraph(1)
+    expect(spoken.map((u) => u.text)).toEqual(['One.'])
+    expect(speech.paragraph.value).toBe(1)
+
+    spoken[0]!.onend?.()
+    expect(spoken.at(-1)!.text).toBe('Two.')
+    spoken[1]!.onend?.()
+    expect(spoken).toHaveLength(2)
+    expect(speech.state.value).toBe('idle')
+    expect(speech.paragraph.value).toBeNull()
+  })
+
+  it('resuming a paused paragraph still stops at its end; reading all clears the limit', () => {
+    const { speech } = setup(['One. Two.', 'Three.'])
+    speech.playParagraph(0)
+    speech.toggle()
+    speech.toggle()
+    expect(speech.paragraph.value).toBe(0)
+
+    speech.play(0) // 點句子：從那裡一路念下去
+    expect(speech.paragraph.value).toBeNull()
+    spoken.at(-1)!.onend?.()
+    spoken.at(-1)!.onend?.()
+    expect(spoken.at(-1)!.text).toBe('Three.')
+  })
+
   it('starts from a clicked sentence', () => {
     const { speech } = setup()
     speech.play(1)

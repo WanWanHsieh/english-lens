@@ -86,6 +86,12 @@ function closeCard() {
   wordLookup.close()
 }
 
+/** 段落喇叭：正在念這段就停止，否則只念這段 */
+function toggleParagraph(index: number) {
+  if (speech.state.value === 'playing' && speech.paragraph.value === index) speech.stop()
+  else speech.playParagraph(index)
+}
+
 function readFromPicked() {
   if (picked.value) speech.play(picked.value.sentence)
 }
@@ -247,7 +253,9 @@ const ENGINES = [
                   :sentences="sentences"
                   :current="currentSentence"
                   :selected="picked"
+                  :speaking="speech.state.value === 'playing' ? speech.paragraph.value : null"
                   @select="speech.play"
+                  @paragraph="toggleParagraph"
                   @word="pickWord"
                   @keydown.esc="closeCard"
                 />

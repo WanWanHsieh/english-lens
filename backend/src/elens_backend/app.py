@@ -40,6 +40,8 @@ from elens_backend.translate import (
     TranslatorBusyError,
     TranslatorUnavailableError,
     default_translator,
+    first_gloss,
+    replace_leftover_english,
 )
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -348,7 +350,16 @@ def create_app(
             translations = translate_paragraphs(body.paragraphs)
         except (TranslatorUnavailableError, TranslatorBusyError) as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
+        if words is not None:
+            translations = [
+                replace_leftover_english(source, chinese, _gloss)
+                for source, chinese in zip(body.paragraphs, translations, strict=True)
+            ]
         return TranslateResponse(translations=translations)
+
+    def _gloss(word: str) -> str | None:
+        found = words.lookup(word) if words is not None else None
+        return first_gloss(found.meanings) if found else None
 
     return app
 

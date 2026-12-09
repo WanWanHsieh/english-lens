@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import difflib
 import os
 import re
 import threading
@@ -28,6 +29,14 @@ _SENTENCE_END = re.compile(r"([.!?][\"'”’)]?)\s+(?=[\"“‘(]?[A-Z0-9])")
 # 中文後面的半形標點換成全形（模型常輸出「什麼?」）
 _HALF_PUNCT = {",": "，", "?": "？", "!": "！", ":": "：", ";": "；"}
 _CJK_THEN_PUNCT = re.compile(r"(?<=[㐀-鿿＀-￯])([,?!:;])")
+
+
+# 譯文裡殘留的英文字（模型不認得的字會照抄，還可能拼錯：dungarees → dungareses）
+_LEFTOVER = re.compile(r"[A-Za-z][A-Za-z'-]*")
+_MIN_LEFTOVER = 3  # 太短的不處理（a、TV）
+_MATCH_CUTOFF = 0.75  # 和原文單字的相似度至少這麼高，才當作同一個字
+_PART_OF_SPEECH = re.compile(r"^(?:[a-z]+\.\s*|&\s*)+")  # 詞性「n. 」「vt. & vi. 」
+_LABEL = re.compile(r"\[[^\]]*\]|\([^)]*\)|（[^）]*）")  # 「[伊斯蘭教]」這類標注
 
 
 class TranslatorUnavailableError(RuntimeError):
@@ -61,6 +70,43 @@ def tidy_chinese(text: str) -> str:
     """中文字後面的半形標點換成全形，並去掉中文字之間多出來的空白。"""
     text = _CJK_THEN_PUNCT.sub(lambda m: _HALF_PUNCT[m.group(1)], text)
     return re.sub(r"(?<=[㐀-鿿，。！？：；、])\s+(?=[㐀-鿿])", "", text).strip()
+
+
+def first_gloss(meanings: Sequence[str]) -> str | None:
+    """字典意思的第一個詞：「n. 粗藍布, 勞動布」→「粗藍布」；去掉詞性和方括號標注。"""
+    for meaning in meanings:
+        text = _LABEL.sub("", _PART_OF_SPEECH.sub("", meaning.strip()))
+        first = re.split(r"[,;，；]", text)[0].strip()
+        if first:
+            return first
+    return None
+
+
+def replace_leftover_english(source: str, chinese: str, gloss: Callable[[str], str | None]) -> str:
+    """把譯文裡殘留的英文字換掉。
+
+    找原文裡最像的單字：原文是小寫的一般字就換成字典的中文（查不到就用原文的正確拼法）；
+    原文只以大寫開頭出現的，多半是人名地名，保留原文拼法。全大寫的縮寫（CEO）和太短的字不動。
+    """
+    words: dict[str, str] = {}
+    for word in _LEFTOVER.findall(source):
+        key = word.lower()
+        if key not in words or word.islower():  # 有小寫出現過就記小寫，代表是一般字
+            words[key] = word
+
+    def fix(match: re.Match[str]) -> str:
+        found = match.group(0)
+        if len(found) < _MIN_LEFTOVER or found.isupper():
+            return found
+        close = difflib.get_close_matches(found.lower(), list(words), n=1, cutoff=_MATCH_CUTOFF)
+        if not close:
+            return found
+        original = words[close[0]]
+        if not original.islower():
+            return original
+        return gloss(original) or original
+
+    return tidy_chinese(_LEFTOVER.sub(fix, chinese))
 
 
 def make_paragraph_translator(

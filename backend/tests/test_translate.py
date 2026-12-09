@@ -6,13 +6,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from elens_backend.app import MAX_TRANSLATE_PARAGRAPHS, create_app
+from elens_backend.dictionary import LookupResult
 from elens_backend.engines import Engines
 from elens_backend.translate import (
     Translator,
     TranslatorBusyError,
     TranslatorUnavailableError,
     default_translator,
+    first_gloss,
     make_paragraph_translator,
+    replace_leftover_english,
     split_sentences,
     tidy_chinese,
 )
@@ -75,6 +78,59 @@ def _client(translator: object) -> TestClient:
 
 def _echo(paragraphs: Sequence[str]) -> list[str]:
     return [f"中文：{p}" for p in paragraphs]
+
+
+@pytest.mark.parametrize(
+    ("meanings", "expected"),
+    [
+        (["n. 粗藍布, 勞動布, 粗藍布褲子"], "粗藍布"),
+        (["n. [伊斯蘭教]麥加朝聖"], "麥加朝聖"),
+        (["vt. 拖（船）；拉"], "拖"),
+        (["vt. & vi. 做, 進行"], "做"),
+        ([], None),
+    ],
+)
+def test_first_gloss(meanings: list[str], expected: str | None) -> None:
+    assert first_gloss(meanings) == expected
+
+
+_GLOSSARY = {"dungarees": "粗藍布", "bonnet": "軟帽"}
+
+
+@pytest.mark.parametrize(
+    ("source", "chinese", "expected"),
+    [
+        # 模型照抄還拼錯 → 換成字典中文
+        ("A child in yellow dungarees", "一個孩子在黃色的dungareses。", "一個孩子在黃色的粗藍布。"),
+        # 字典查不到 → 用原文的正確拼法
+        ("We met the zorblax today.", "我們今天遇到了 zorblaxes。", "我們今天遇到了 zorblax。"),
+        # 人名地名（原文只大寫開頭出現）保留原文
+        ("Please welcome Mr. Bonnet.", "請歡迎 Bonnet 先生。", "請歡迎 Bonnet 先生。"),
+        # 縮寫、太短的字、和原文不像的字都不動
+        ("The CEO said ok.", "CEO 說 ok。", "CEO 說 ok。"),
+        ("Hello there.", "你好 Python。", "你好 Python。"),
+    ],
+)
+def test_replace_leftover_english(source: str, chinese: str, expected: str) -> None:
+    assert replace_leftover_english(source, chinese, _GLOSSARY.get) == expected
+
+
+class _OneWordDictionary:
+    def lookup(self, raw: str) -> LookupResult | None:
+        if raw != "dungarees":
+            return None
+        return LookupResult(
+            "dungarees", "dungarees", None, "uk", None, False, ["n. 粗藍布, 工作服"], "ecdict"
+        )
+
+
+def test_translate_endpoint_replaces_leftover_english_with_dictionary() -> None:
+    def leave_english(paragraphs: Sequence[str]) -> list[str]:
+        return ["黃色的dungareses。" for _ in paragraphs]
+
+    app = create_app(Engines({}), translator=leave_english, dictionary=_OneWordDictionary())  # type: ignore[arg-type]
+    response = TestClient(app).post("/api/translate", json={"paragraphs": ["yellow dungarees"]})
+    assert response.json() == {"translations": ["黃色的粗藍布。"]}
 
 
 def test_translate_endpoint_returns_one_translation_per_paragraph() -> None:

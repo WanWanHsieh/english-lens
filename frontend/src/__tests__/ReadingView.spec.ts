@@ -33,6 +33,25 @@ describe('ReadingView', () => {
     expect(wrapper.emitted('select')).toEqual([[0], [2]])
   })
 
+  it('each paragraph has a speaker button that reads only that paragraph', async () => {
+    const wrapper = mountView()
+    const buttons = wrapper.findAll('button.speak')
+    expect(buttons).toHaveLength(2)
+    expect(buttons[0]!.attributes('aria-label')).toBe('念這段')
+    await buttons[1]!.trigger('click')
+    expect(wrapper.emitted('paragraph')).toEqual([[1]])
+    expect(wrapper.emitted('select')).toBeUndefined()
+  })
+
+  it('the speaker of the paragraph being read turns into a stop button', async () => {
+    const wrapper = mountView()
+    await wrapper.setProps({ speaking: 0 })
+    const buttons = wrapper.findAll('button.speak')
+    expect(buttons[0]!.classes()).toContain('active')
+    expect(buttons[0]!.attributes('aria-label')).toBe('停止念這段')
+    expect(buttons[1]!.classes()).not.toContain('active')
+  })
+
   it('marks the picked word', () => {
     const wrapper = mountView({ sentence: 0, token: 0, text: 'Good' })
     expect(wrapper.get('.word.selected').text()).toBe('Good')
