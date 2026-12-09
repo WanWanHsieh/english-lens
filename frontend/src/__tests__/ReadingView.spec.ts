@@ -52,6 +52,18 @@ describe('ReadingView', () => {
     expect(buttons[1]!.classes()).not.toContain('active')
   })
 
+  it('shows each paragraph translation under the English and pins it on click', async () => {
+    const wrapper = mountView()
+    expect(wrapper.find('.chinese').exists()).toBe(false)
+    await wrapper.setProps({ translations: ['晚安。歡迎大家！', '第二段。'], pinned: 1 })
+    const chinese = wrapper.findAll('.chinese')
+    expect(chinese.map((c) => c.text())).toEqual(['晚安。歡迎大家！', '第二段。'])
+    expect(chinese[1]!.classes()).toContain('pinned')
+    await chinese[0]!.trigger('click')
+    expect(wrapper.emitted('pin')).toEqual([[0]])
+    expect(wrapper.emitted('select')).toBeUndefined()
+  })
+
   it('marks the picked word', () => {
     const wrapper = mountView({ sentence: 0, token: 0, text: 'Good' })
     expect(wrapper.get('.word.selected').text()).toBe('Good')

@@ -20,7 +20,7 @@ import ParagraphEditor from '@/components/ParagraphEditor.vue'
 import PhotoPicker from '@/components/PhotoPicker.vue'
 import ReaderControls from '@/components/ReaderControls.vue'
 import ReadingView, { type WordPick } from '@/components/ReadingView.vue'
-import TranslationView from '@/components/TranslationView.vue'
+import TranslationBar from '@/components/TranslationBar.vue'
 import WordCard from '@/components/WordCard.vue'
 import { useLookup } from '@/composables/useLookup'
 import { useRecognition } from '@/composables/useRecognition'
@@ -68,10 +68,46 @@ watch([photoUrl, status], ([, value], [previousUrl]) => {
 const sentences = computed(() => splitSentences(paragraphs.value))
 const speech = useSpeech(sentences)
 const { accent, rate, state: speechState, current: currentSentence } = speech
-const tab = ref<'read' | 'edit' | 'translate'>('read')
+const tab = ref<'read' | 'edit'>('read')
 const translation = useTranslation(paragraphs)
-/** 翻譯分頁點選的段落：照片和英文跟著標亮 */
+/** 點中文釘住的段落：照片跟著標亮 */
 const pinnedParagraph = ref<number | null>(null)
+
+// 「顯示中文」記在這台裝置上；打開時才翻譯（翻譯要幾秒）
+const SHOW_CHINESE_KEY = 'elens-show-chinese'
+function loadShowChinese(): boolean {
+  try {
+    return localStorage.getItem(SHOW_CHINESE_KEY) === '1'
+  } catch {
+    return false // 無痕模式等不能用 localStorage
+  }
+}
+const showChinese = ref(loadShowChinese())
+/** 譯文過時（文字改過）就先不顯示，避免中英對不上 */
+const shownTranslations = computed(() =>
+  showChinese.value && translation.status.value === 'done' && !translation.stale.value
+    ? translation.translations.value
+    : null,
+)
+
+function translateIfNeeded() {
+  if (showChinese.value && result.value && translation.status.value === 'idle')
+    void translation.run()
+}
+
+watch(showChinese, (value) => {
+  try {
+    localStorage.setItem(SHOW_CHINESE_KEY, value ? '1' : '0')
+  } catch {
+    // 存不了就只在這次有效
+  }
+  if (!value) pinnedParagraph.value = null
+  translateIfNeeded()
+})
+
+function togglePin(index: number) {
+  pinnedParagraph.value = pinnedParagraph.value === index ? null : index
+}
 
 const wordLookup = useLookup()
 const picked = ref<WordPick | null>(null)
@@ -102,9 +138,14 @@ watch(sentences, closeCard)
 // 照片上標亮：滑鼠指著的段落優先，否則是正在念的那一段
 const highlightedParagraph = computed(() => {
   if (activeParagraph.value !== null) return activeParagraph.value
-  if (tab.value === 'translate' && pinnedParagraph.value !== null) return pinnedParagraph.value
+  // 朗讀中跟著念到的段落走；沒在念才看點中文釘住的段落
   const index = currentSentence.value
-  return index === null ? null : (sentences.value[index]?.paragraph ?? null)
+  if (index !== null) return sentences.value[index]?.paragraph ?? null
+  return pinnedParagraph.value
+})
+// 譯文過時時中文已隱藏，釘住的標亮也一起取消
+watch(translation.stale, (stale) => {
+  if (stale) pinnedParagraph.value = null
 })
 
 // 新的辨識結果回到朗讀分頁；切去修正文字時先停止朗讀
@@ -112,11 +153,10 @@ watch(result, () => {
   tab.value = 'read'
   translation.reset()
   pinnedParagraph.value = null
+  translateIfNeeded()
 })
-// 第一次打開翻譯分頁才翻；之後改了文字由使用者按「重新翻譯」
 watch(tab, (value) => {
   if (value === 'edit') speech.stop()
-  if (value === 'translate' && translation.status.value === 'idle') void translation.run()
 })
 
 const ENGINES = [
@@ -131,7 +171,7 @@ const ENGINES = [
     <div class="page">
       <header class="masthead">
         <h1>English Lens</h1>
-        <p>拍一頁英文，用自己訓練的 CRNN 辨識，再整篇朗讀、點單字查意思、看中文翻譯。</p>
+        <p>拍一頁英文，用自己訓練的 CRNN 辨識，再整篇朗讀、點單字查意思、對照中文翻譯。</p>
       </header>
 
       <section class="controls" aria-label="上傳與辨識">
@@ -234,6 +274,13 @@ const ENGINES = [
                   @toggle="speech.toggle"
                   @stop="speech.stop"
                 />
+                <TranslationBar
+                  v-model:enabled="showChinese"
+                  :status="translation.status.value"
+                  :error="translation.error.value"
+                  :stale="translation.stale.value"
+                  @retranslate="translation.run"
+                />
                 <p v-if="sentences.length === 0" class="placeholder">沒有可以朗讀的文字。</p>
                 <WordCard
                   v-if="picked"
@@ -254,6 +301,9 @@ const ENGINES = [
                   :current="currentSentence"
                   :selected="picked"
                   :speaking="speech.state.value === 'playing' ? speech.paragraph.value : null"
+                  :translations="shownTranslations"
+                  :pinned="pinnedParagraph"
+                  @pin="togglePin"
                   @select="speech.play"
                   @paragraph="toggleParagraph"
                   @word="pickWord"
@@ -269,19 +319,6 @@ const ENGINES = [
                 :engine="result.engine"
                 @hover="activeParagraph = $event"
                 @reset="resetEdits"
-              />
-            </NTabPane>
-            <NTabPane name="translate" tab="翻譯">
-              <TranslationView
-                v-model:pinned="pinnedParagraph"
-                :source="translation.source.value"
-                :translations="translation.translations.value"
-                :status="translation.status.value"
-                :error="translation.error.value"
-                :stale="translation.stale.value"
-                :active-paragraph="activeParagraph"
-                @hover="activeParagraph = $event"
-                @retranslate="translation.run"
               />
             </NTabPane>
           </NTabs>

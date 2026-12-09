@@ -16,11 +16,16 @@ const props = defineProps<{
   selected: WordPick | null
   /** 正在只念哪一段（按段落喇叭開始的）；沒有就是 null */
   speaking?: number | null
+  /** 每段的中文（索引同段號）；不顯示中文時是 null */
+  translations?: readonly string[] | null
+  /** 點中文釘住的段落：照片上跟著標亮 */
+  pinned?: number | null
 }>()
 const emit = defineEmits<{
   select: [index: number]
   word: [pick: WordPick]
   paragraph: [index: number]
+  pin: [index: number]
 }>()
 
 const byParagraph = computed(() => {
@@ -54,31 +59,50 @@ watch(
     <!-- 點單字查字典；點字與字之間（標點、空白）或用鍵盤 Enter 從那句開始念。
          朗讀時照片上跟著標亮正在念的段落；不用 hover，觸控裝置上 mouseleave 不一定觸發 -->
     <div v-for="group in byParagraph" :key="group[0]!.paragraph" class="paragraph">
-      <p>
-        <template v-for="sentence in group" :key="sentence.index">
-          <span
-            class="sentence"
-            :class="{ current: sentence.index === current }"
-            :data-sentence="sentence.index"
-            role="button"
-            tabindex="0"
-            :aria-current="sentence.index === current ? 'true' : undefined"
-            title="點單字查字典；點標點或按 Enter 從這句開始念"
-            @click="emit('select', sentence.index)"
-            @keydown.enter.prevent="emit('select', sentence.index)"
-            @keydown.space.prevent="emit('select', sentence.index)"
-            ><template v-for="(token, t) in tokens[sentence.index]" :key="t"
-              ><span
-                v-if="token.isWord"
-                class="word"
-                :class="{ selected: isSelected(sentence.index, t) }"
-                @click.stop="emit('word', { sentence: sentence.index, token: t, text: token.text })"
-                >{{ token.text }}</span
-              ><template v-else>{{ token.text }}</template></template
-            ></span
-          >{{ ' ' }}
-        </template>
-      </p>
+      <div class="text">
+        <p>
+          <template v-for="sentence in group" :key="sentence.index">
+            <span
+              class="sentence"
+              :class="{ current: sentence.index === current }"
+              :data-sentence="sentence.index"
+              role="button"
+              tabindex="0"
+              :aria-current="sentence.index === current ? 'true' : undefined"
+              title="點單字查字典；點標點或按 Enter 從這句開始念"
+              @click="emit('select', sentence.index)"
+              @keydown.enter.prevent="emit('select', sentence.index)"
+              @keydown.space.prevent="emit('select', sentence.index)"
+              ><template v-for="(token, t) in tokens[sentence.index]" :key="t"
+                ><span
+                  v-if="token.isWord"
+                  class="word"
+                  :class="{ selected: isSelected(sentence.index, t) }"
+                  @click.stop="
+                    emit('word', { sentence: sentence.index, token: t, text: token.text })
+                  "
+                  >{{ token.text }}</span
+                ><template v-else>{{ token.text }}</template></template
+              ></span
+            >{{ ' ' }}
+          </template>
+        </p>
+        <!-- 中文：點一下在照片上標出這段，再點一下取消 -->
+        <p
+          v-if="translations?.[group[0]!.paragraph]"
+          class="chinese"
+          :class="{ pinned: pinned === group[0]!.paragraph }"
+          lang="zh-Hant-TW"
+          role="button"
+          tabindex="0"
+          :aria-pressed="pinned === group[0]!.paragraph"
+          @click="emit('pin', group[0]!.paragraph)"
+          @keydown.enter.prevent="emit('pin', group[0]!.paragraph)"
+          @keydown.space.prevent="emit('pin', group[0]!.paragraph)"
+        >
+          {{ translations[group[0]!.paragraph] }}
+        </p>
+      </div>
       <!-- 只念這一段，念完就停；正在念這段時變成停止 -->
       <button
         type="button"
@@ -109,10 +133,34 @@ watch(
   margin: 0 0 1em;
 }
 
-p {
+.text {
   flex: 1;
   min-width: 0;
+}
+
+p {
   margin: 0;
+}
+
+.chinese {
+  margin-top: 2px;
+  padding-left: 8px;
+  border-left: 3px solid transparent;
+  font-family: var(--font-ui, inherit);
+  font-size: 0.95rem;
+  line-height: 1.7;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.chinese.pinned {
+  border-left-color: var(--highlight-strong);
+  color: var(--ink);
+}
+
+.chinese:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .speak {

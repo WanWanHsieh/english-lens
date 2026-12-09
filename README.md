@@ -13,7 +13,7 @@
 - **整篇朗讀**：用瀏覽器內建語音，可暫停、調速度、切美式／英式；念到的句子標亮，點任何一句就從那裡開始念。
 - **點單字查詢**：KK 與 IPA 音標、美式／英式發音、中文意思。KK 優先用 toeic-app 手工整理的資料，沒有的由 IPA 換算並標「近似」。
 - **手動修正**：辨識錯的字可以在「修正文字」分頁直接改，朗讀和查字都跟著用改過的文字。
-- **中文翻譯**：「翻譯」分頁一段英文對一段中文，點段落會標亮對應的英文和照片上的行。用離線模型（opus-mt-en-zh）翻譯，再以 OpenCC 轉成台灣繁體用詞；改了文字要按「重新翻譯」。
+- **中文翻譯**：朗讀頁打開「顯示中文」，每段英文下面直接顯示中文（會記住這台裝置的選擇），點中文會標亮照片上那段。用離線模型（opus-mt-en-zh）翻譯，再以 OpenCC 轉成台灣繁體用詞；改了文字要按「重新翻譯」。
 
 ## 快速開始（Docker）
 需要 Docker Desktop。CRNN 模型檔不放進 git，請先從 [Release v2.4.0](https://github.com/WanWanHsieh/english-lens/releases/tag/v2.4.0) 下載 `crnn-hand2.keras`（約 30 MB）放到 `models/`；沒有模型時只能用 Tesseract。
@@ -23,7 +23,7 @@
 gh release download v2.4.0 --repo WanWanHsieh/english-lens --pattern crnn-hand2.keras --dir models
 ```
 
-翻譯模型（選用，約 80 MB）也不放進 git；沒有時「翻譯」分頁會顯示找不到模型，其他功能照常。
+翻譯模型（選用，約 80 MB）也不放進 git；沒有時打開「顯示中文」會顯示找不到模型，其他功能照常。
 從 Hugging Face 下載 [Helsinki-NLP/opus-mt-en-zh](https://huggingface.co/Helsinki-NLP/opus-mt-en-zh) 後轉成 CTranslate2 int8 格式
 （轉檔要暫時用到 transformers 與 torch，裝在 uvx 的臨時環境，不會加進專案）：
 ```bash
