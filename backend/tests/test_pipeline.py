@@ -51,6 +51,16 @@ def test_line_breaks_keeps_each_book_line_as_its_own_paragraph(make_page: PageMa
     assert len(recognize_page(page, lambda images: answers).paragraphs) == 1
 
 
+def test_recognize_page_splits_list_items_unless_line_breaks_is_on(make_page: PageMaker) -> None:
+    # 清單：第一項比第二項短很多、沒有句尾標點、下一項大寫開頭 → 預設也拆成兩段
+    page = make_page([["A row", "A person wearing a red tie"]])
+    answers = ["A row", "A person wearing a red tie"]
+    assert recognize_page(page, lambda images: answers).paragraphs == answers
+    result = recognize_page(page, lambda images: answers, line_breaks=True)
+    assert result.paragraphs == answers
+    assert [line.paragraph for line in result.lines] == [0, 1]
+
+
 def test_recognize_page_with_no_text_skips_recognizer() -> None:
     def never(images: Sequence[Image.Image]) -> list[str]:
         raise AssertionError("沒有行就不該呼叫辨識")

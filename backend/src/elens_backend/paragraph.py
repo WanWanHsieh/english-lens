@@ -9,6 +9,11 @@ from statistics import median
 from elens_backend.segment import LineBox
 
 _PARAGRAPH_GAP_RATIO = 1.6  # 行距超過一般行距這麼多倍就當作新段落
+_SHORT_LINE_RATIO = 1.0  # 行尾離段落右緣超過「行高 × 這個值」才算沒寫滿
+_CONTINUES = ("-", "—", "/", ",", ";", "&")  # 這些結尾表示句子明顯還沒完，不斷段
+_ENDS_SENTENCE = (".", "!", "?", ":", '"', "'", ")")
+_FEW_LINES = 3  # 行數這麼少時，中位數會落在要判斷的那行上，改用最右緣
+_MOSTLY_CAPITALS = 0.7  # 一段的字母七成以上是大寫：大寫字的頁面，每行都大寫開頭，不拆
 
 
 def join_hyphenated(previous: str, following: str) -> str:
@@ -49,6 +54,49 @@ def group_paragraphs(boxes: Sequence[LineBox]) -> list[int]:
             paragraph += 1
         labels.append(paragraph)
     return labels
+
+
+def split_list_items(
+    boxes: Sequence[LineBox], texts: Sequence[str], labels: Sequence[int]
+) -> list[int]:
+    """同一段裡，前一行沒寫滿、也沒有句尾標點，下一行又大寫開頭時，拆成新段落。
+
+    對付清單、表格、標題這類行距和內文一樣、但每行各自獨立的文字（`A row in height order` /
+    `A person wearing a red tie`）。
+    - 段落右緣用各行右緣的中位數（三行以內取最大值）：寫滿整欄的標題不會讓內文每行都像沒寫滿。
+    - 大寫字為主的段落不拆（每行都大寫開頭）。
+    - 前一行以句號等結尾也不拆，避免參差不齊的內文被切成一句一段。
+    已知取捨：前一行明顯比其他行短、下一行以人名或 I 開頭時，可能被誤拆。
+    """
+    if len(boxes) < 2:
+        return list(labels)
+    members: dict[int, list[int]] = {}
+    for index, label in enumerate(labels):
+        members.setdefault(label, []).append(index)
+
+    # 每段各自往下拆，段號用 (原段號, 第幾小段) 排序後重新編號（不同欄的行可能交錯排列）
+    part_of: dict[int, tuple[int, int]] = {}
+    for label, indexes in members.items():
+        rights = [boxes[i].right for i in indexes]
+        unit = median(boxes[i].height for i in indexes)  # 每段各自的行高：大字標題框不影響內文
+        right_edge = max(rights) if len(rights) <= _FEW_LINES else median(rights)
+        letters = [c for i in indexes for c in texts[i] if c.isalpha()]
+        capitals = sum(c.isupper() for c in letters) / len(letters) if letters else 1.0
+        part = 0
+        for position, i in enumerate(indexes):
+            part_of[i] = (label, part)
+            if position + 1 == len(indexes) or capitals >= _MOSTLY_CAPITALS:
+                continue
+            previous, following = texts[i].strip(), texts[indexes[position + 1]].strip()
+            if not previous or not following:
+                continue
+            short = right_edge - boxes[i].right > unit * _SHORT_LINE_RATIO
+            open_ended = not previous.endswith(_CONTINUES + _ENDS_SENTENCE)
+            capital = following[0].isupper()
+            if short and open_ended and capital:
+                part += 1
+    order = {key: n for n, key in enumerate(sorted(set(part_of.values())))}
+    return [order[part_of[i]] for i in range(len(labels))]
 
 
 def build_paragraphs(texts: Sequence[str], labels: Sequence[int]) -> tuple[list[str], list[int]]:

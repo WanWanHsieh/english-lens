@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from elens_backend.detect import TextMasker
-from elens_backend.paragraph import build_paragraphs, group_paragraphs
+from elens_backend.paragraph import build_paragraphs, group_paragraphs, split_list_items
 from elens_backend.segment import LineBox, segment
 
 MAX_PIXELS = 40_000_000  # 約 4000 萬像素，一般手機照片綽綽有餘
@@ -153,6 +153,8 @@ def recognize_page(
     outputs = recognize(crops) if crops else []
     texts = [out if isinstance(out, str) else out.text for out in outputs]
     engines = [None if isinstance(out, str) else out.engine for out in outputs]
+    if not line_breaks:  # 依原書斷行時本來就每行一段
+        groups = split_list_items(boxes, texts, groups)
     paragraphs, labels = build_paragraphs(texts, groups)
     lines = [
         RecognizedLine(box, text, label, engine)

@@ -20,6 +20,8 @@ _MIN_AREA_RATIO = 0.2  # 書頁至少佔畫面這個比例
 _FULL_FRAME_RATIO = 0.92  # 超過這個比例：照片已經只拍到書頁，不需要拉正
 _MAX_OUTPUT_SIDE = 4000
 _MIN_WORK_SIDE = 50
+_CORNER_MARGIN = 0.02  # 角落離照片四角這麼近（邊長的比例）就算貼在照片角上
+_MAX_FRAME_CORNERS = 2  # 超過這麼多個角貼在照片角上，就不是書頁
 _EPSILONS = (0.02, 0.03, 0.04, 0.05, 0.06)  # 多邊形近似的容許誤差（周長的比例）
 
 
@@ -46,6 +48,18 @@ def _order(points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
 
     start = min(range(4), key=tilt)
     return np.roll(clockwise, -start, axis=0)
+
+
+def _mostly_frame(quad: npt.NDArray[np.float64], width: int, height: int) -> bool:
+    """四邊形有三個以上的角貼在照片角上：其實是整張照片缺一角（桌面、背景也很亮），不是書頁。
+
+    硬拉會把畫面扭歪、放大，文字反而切不出來。
+    只有兩個角貼在照片角上，通常是書頁超出畫面一邊，用看得到的那條邊拉正仍然合理，照樣拉。
+    """
+    margin = _CORNER_MARGIN * max(width, height)
+    frame = np.array([[0, 0], [width, 0], [width, height], [0, height]], np.float64)
+    distances = np.linalg.norm(quad[:, None, :] - frame[None, :, :], axis=2)
+    return int((distances.min(axis=1) < margin).sum()) > _MAX_FRAME_CORNERS
 
 
 def find_page(gray: npt.NDArray[np.uint8]) -> Page | None:
@@ -78,6 +92,8 @@ def find_page(gray: npt.NDArray[np.uint8]) -> Page | None:
     if quad is None:
         return None
     if cv2.contourArea(quad.astype(np.float32)) > _FULL_FRAME_RATIO * frame_area:
+        return None
+    if _mostly_frame(quad, small.shape[1], small.shape[0]):
         return None
     corners = _order(quad / scale)
     return Page(tuple((float(x), float(y)) for x, y in corners))

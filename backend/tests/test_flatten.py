@@ -85,6 +85,22 @@ def test_find_page_ignores_photos_that_are_already_just_the_page(make_page: Page
     assert find_page(_gray(make_page([["Only text"]]))) is None
 
 
+def test_find_page_ignores_brightness_running_off_the_frame() -> None:
+    # 亮的範圍佔滿照片三個角、只缺左下一塊三角形（實拍：書頁拍不完整、桌面也很亮）
+    gray = np.full((1477, 1108), 220, np.uint8)
+    triangle = np.array([[0, 951], [0, 1476], [700, 1476]], np.int32)
+    cv2.fillPoly(gray, [triangle], 40)
+    assert find_page(gray) is None
+
+
+def test_find_page_still_flattens_a_page_running_off_one_edge() -> None:
+    # 書頁上緣超出畫面：只有兩個角貼在照片角上，仍然拉正
+    gray = np.full((1300, 1000), 40, np.uint8)
+    page = np.array([[0, 0], [999, 0], [900, 1100], [150, 1150]], np.int32)
+    cv2.fillPoly(gray, [page], 220)
+    assert find_page(gray) is not None
+
+
 def test_find_page_gives_up_without_a_bright_page() -> None:
     rng = np.random.default_rng(1)
     assert find_page(rng.integers(0, 255, size=(600, 800), dtype=np.uint8)) is None
