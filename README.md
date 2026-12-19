@@ -2,6 +2,8 @@
 
 拍一整頁印刷英文，用**自己訓練的文字辨識模型（CRNN）**轉成文字，整篇朗讀並標亮正在念的句子；點不懂的單字可以看 KK／IPA 音標、聽發音、查中文。
 
+> 🎡 更多作品都在 **[小丸童樂園](https://wanwanhsieh.github.io/xiaowantong-park/)**
+
 ![辨識、朗讀、查單字畫面](docs/images/screenshot-reading.png)
 
 ## 功能
