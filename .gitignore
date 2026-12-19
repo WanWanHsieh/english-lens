@@ -38,3 +38,6 @@ reports/*.tsv
 .vscode/
 .DS_Store
 Thumbs.db
+
+# 給 Claude 接手用的暫時交接筆記
+HANDOFF.md

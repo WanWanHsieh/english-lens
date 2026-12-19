@@ -1,0 +1,8 @@
+{
+  "best_epoch": 3,
+  "val_cer": 0.0560668185269552,
+  "val_wer": 0.16538943335052686,
+  "val_loss": 6.835163116455078,
+  "train_samples": 60000,
+  "val_samples": 5000
+}
