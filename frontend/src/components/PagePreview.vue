@@ -12,11 +12,17 @@ const props = withDefaults(
     regions?: Box[]
     /** 框選模式：在照片上拖曳就新增一個框 */
     drawing?: boolean
+    /** 每一句在照片上的位置（一句可能跨好幾行） */
+    sentenceBoxes?: Box[][]
+    /** 正在念（或暫停在）第幾句 */
+    currentSentence?: number | null
   }>(),
-  { regions: () => [], drawing: false },
+  { regions: () => [], drawing: false, sentenceBoxes: () => [], currentSentence: null },
 )
 const emit = defineEmits<{
   hover: [paragraph: number | null]
+  /** 點了照片上的句子 */
+  sentence: [index: number]
   'update:regions': [regions: Box[]]
 }>()
 
@@ -112,6 +118,34 @@ function onPointerUp() {
   }
 }
 
+/** 正在念的那句：照片上像螢光筆一樣塗底 */
+const currentBoxes = computed(() =>
+  props.currentSentence !== null ? (props.sentenceBoxes[props.currentSentence] ?? []) : [],
+)
+
+/** 底線粗細：行高的一小部分（原圖像素）；正在念的那句加粗 */
+function underline(box: Box, current: boolean) {
+  const thickness = Math.max(2, box.height * (current ? 0.14 : 0.08))
+  return { x: box.left, y: box.top + box.height - thickness, width: box.width, height: thickness }
+}
+
+/** 點照片上的行：找出點到的位置落在哪一句 */
+function onLineClick(event: MouseEvent) {
+  const svg = (event.currentTarget as SVGElement | null)?.ownerSVGElement
+  if (!svg || !props.result) return
+  const rect = svg.getBoundingClientRect()
+  if (rect.width === 0 || rect.height === 0) return
+  const x = ((event.clientX - rect.left) / rect.width) * props.result.width
+  const y = ((event.clientY - rect.top) / rect.height) * props.result.height
+  const index = props.sentenceBoxes.findIndex((boxes) =>
+    boxes.some(
+      (box) =>
+        x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height,
+    ),
+  )
+  if (index >= 0) emit('sentence', index)
+}
+
 function removeRegion(index: number) {
   emit(
     'update:regions',
@@ -121,7 +155,7 @@ function removeRegion(index: number) {
 </script>
 
 <template>
-  <figure class="preview" :class="{ drawing }">
+  <figure class="preview" :class="{ drawing, reading: sentenceBoxes.length > 0 }">
     <img :src="photoUrl" alt="上傳的照片" draggable="false" @load="onLoad" />
     <svg
       v-if="result"
@@ -145,7 +179,28 @@ function removeRegion(index: number) {
         }"
         @mouseenter="emit('hover', line.paragraph >= 0 ? line.paragraph : null)"
         @mouseleave="emit('hover', null)"
+        @click="onLineClick"
       />
+      <!-- 底線畫在行框上層，標亮的段落蓋不住；不接滑鼠，點擊交給行框 -->
+      <rect
+        v-for="(box, part) in currentBoxes"
+        :key="`wash${part}`"
+        :x="box.left"
+        :y="box.top"
+        :width="box.width"
+        :height="box.height"
+        :rx="box.height * 0.18"
+        class="wash"
+      />
+      <template v-for="(boxes, index) in sentenceBoxes" :key="`s${index}`">
+        <rect
+          v-for="(box, part) in boxes"
+          :key="part"
+          v-bind="underline(box, index === currentSentence)"
+          class="underline"
+          :class="{ current: index === currentSentence }"
+        />
+      </template>
     </svg>
     <div
       v-if="natural"
@@ -242,6 +297,48 @@ img {
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
   transition: fill-opacity 0.12s;
+}
+
+.underline {
+  fill: var(--accent);
+  fill-opacity: 0.28;
+  pointer-events: none;
+  transition: fill-opacity 0.2s;
+}
+
+.underline.current {
+  fill: var(--reading-mark);
+  fill-opacity: 0.9;
+}
+
+.wash {
+  fill: var(--reading-mark);
+  fill-opacity: 0.1;
+  pointer-events: none;
+}
+
+/* 朗讀模式：行框淡到只剩提示，畫面交給句子底線；Tesseract 的行照樣標出來 */
+.reading .line {
+  fill-opacity: 0;
+  stroke-opacity: 0.12;
+}
+
+.reading .line:hover {
+  fill-opacity: 0.06;
+}
+
+.reading .line.active {
+  fill: var(--highlight);
+  fill-opacity: 0.16;
+  stroke-opacity: 0;
+}
+
+.reading .line.tesseract {
+  stroke-opacity: 0.7;
+}
+
+.line {
+  cursor: pointer;
 }
 
 .line.active {

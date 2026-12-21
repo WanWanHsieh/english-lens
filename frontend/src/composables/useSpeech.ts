@@ -48,6 +48,8 @@ export function useSpeech(sentences: Readonly<Ref<readonly Sentence[]>>) {
   const state = ref<SpeechState>('idle')
   /** 正在念（或暫停在）第幾句 */
   const current = ref<number | null>(null)
+  /** 目前這句念到的單字（在句子文字裡的位置）；語音不回報單字邊界時一直是 null */
+  const word = ref<{ start: number; end: number } | null>(null)
   /** 只念一段時，念完這句（含）就停；null 表示一路念到最後 */
   const stopAfter = ref<number | null>(null)
   /** 正在只念（或暫停在）哪一段；朗讀全文時是 null */
@@ -88,7 +90,16 @@ export function useSpeech(sentences: Readonly<Ref<readonly Sentence[]>>) {
     }
     current.value = index
     state.value = 'playing'
+    word.value = null
     const utterance = new SpeechSynthesisUtterance(sentence.text)
+    utterance.onboundary = (event) => {
+      if (mine !== generation || event.name !== 'word') return
+      const start = event.charIndex
+      // 有的瀏覽器沒有 charLength：念到下一個空白為止
+      const rest = sentence.text.slice(start)
+      const length = event.charLength || (/^\S+/.exec(rest)?.[0].length ?? 0)
+      word.value = length > 0 ? { start, end: start + length } : null
+    }
     utterance.lang = accent.value
     utterance.voice = voice.value
     utterance.rate = rate.value
@@ -144,6 +155,7 @@ export function useSpeech(sentences: Readonly<Ref<readonly Sentence[]>>) {
     state.value = 'idle'
     current.value = null
     stopAfter.value = null
+    word.value = null
   }
 
   function toggle() {
@@ -198,6 +210,7 @@ export function useSpeech(sentences: Readonly<Ref<readonly Sentence[]>>) {
     rate,
     state,
     current,
+    word,
     voice,
     accentFallback,
     paragraph,

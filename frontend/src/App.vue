@@ -20,12 +20,15 @@ import ParagraphEditor from '@/components/ParagraphEditor.vue'
 import PhotoPicker from '@/components/PhotoPicker.vue'
 import ReaderControls from '@/components/ReaderControls.vue'
 import ReadingView, { type WordPick } from '@/components/ReadingView.vue'
+import SentenceCard from '@/components/SentenceCard.vue'
 import TranslationBar from '@/components/TranslationBar.vue'
 import WordCard from '@/components/WordCard.vue'
 import { useLookup } from '@/composables/useLookup'
 import { useRecognition } from '@/composables/useRecognition'
+import { useSentenceTranslation } from '@/composables/useSentenceTranslation'
 import { useSpeech } from '@/composables/useSpeech'
 import { useTranslation } from '@/composables/useTranslation'
+import { sentenceBoxes as locateSentences, unionBox } from '@/utils/lineMap'
 import { splitSentences } from '@/utils/sentences'
 
 const themeOverrides: GlobalThemeOverrides = {
@@ -69,6 +72,27 @@ const sentences = computed(() => splitSentences(paragraphs.value))
 const speech = useSpeech(sentences)
 const { accent, rate, state: speechState, current: currentSentence } = speech
 const tab = ref<'read' | 'edit'>('read')
+
+// 照片上的句子底線與句子卡
+const sentenceBoxes = computed(() =>
+  result.value ? locateSentences(result.value.lines, paragraphs.value, sentences.value) : [],
+)
+const cardSentence = computed(() =>
+  currentSentence.value !== null ? (sentences.value[currentSentence.value] ?? null) : null,
+)
+const cardCrop = computed(() => {
+  const index = currentSentence.value
+  if (index === null || !result.value) return null
+  return unionBox(sentenceBoxes.value[index] ?? [], result.value)
+})
+const sentenceTranslation = useSentenceTranslation(
+  computed(() => cardSentence.value?.text ?? null),
+  computed(() =>
+    currentSentence.value !== null
+      ? (sentences.value[currentSentence.value + 1]?.text ?? null)
+      : null,
+  ),
+)
 const translation = useTranslation(paragraphs)
 /** 點中文釘住的段落：照片跟著標亮 */
 const pinnedParagraph = ref<number | null>(null)
@@ -152,6 +176,7 @@ watch(translation.stale, (stale) => {
 watch(result, () => {
   tab.value = 'read'
   translation.reset()
+  sentenceTranslation.reset()
   pinnedParagraph.value = null
   translateIfNeeded()
 })
@@ -254,9 +279,31 @@ const ENGINES = [
               :result="result"
               :active-paragraph="highlightedParagraph"
               :drawing="drawing"
+              :sentence-boxes="tab === 'read' ? sentenceBoxes : []"
+              :current-sentence="currentSentence"
               @hover="activeParagraph = $event"
+              @sentence="speech.play"
             />
           </NSpin>
+          <SentenceCard
+            v-if="cardSentence && result && photoUrl"
+            :photo-url="photoUrl"
+            :size="result"
+            :crop="cardCrop"
+            :text="cardSentence.text"
+            :word="speech.word.value"
+            :chinese="sentenceTranslation.get(cardSentence.text)"
+            :translating="sentenceTranslation.loading(cardSentence.text)"
+            :failed="sentenceTranslation.failed(cardSentence.text)"
+            :state="speechState"
+            :marks="sentenceBoxes[cardSentence.index] ?? []"
+            :index="cardSentence.index"
+            :total="sentences.length"
+            @previous="speech.play(cardSentence.index - 1)"
+            @next="speech.play(cardSentence.index + 1)"
+            @toggle="speech.toggle"
+            @retry="sentenceTranslation.retry(cardSentence.text)"
+          />
         </div>
         <div class="side">
           <NTabs v-if="result" v-model:value="tab" type="line" animated>
