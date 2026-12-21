@@ -120,7 +120,9 @@ def test_recognize_defaults_to_auto(client: TestClient) -> None:
 
 def test_recognize_reports_engine_of_each_line(make_page: PageMaker) -> None:
     def tagged(images: Sequence[Image.Image]) -> list[TaggedText]:
-        return [TaggedText("a", "crnn"), TaggedText("b", "tesseract")][: len(images)]
+        return [TaggedText("First line", "crnn"), TaggedText("Second line", "tesseract")][
+            : len(images)
+        ]
 
     client = TestClient(create_app(Engines({"auto": lambda: tagged})))
     page = _png(make_page([["First line"], ["Second line"]]))

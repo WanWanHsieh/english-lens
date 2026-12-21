@@ -45,6 +45,13 @@ describe('PagePreview', () => {
     expect(wrapper.text()).toContain('1 行沒把握，改用 Tesseract')
   })
 
+  it('tells how many non-English lines were skipped', () => {
+    const wrapper = mount(PagePreview, {
+      props: { photoUrl: 'blob:x', result: { ...RESULT, skipped: 4 }, activeParagraph: null },
+    })
+    expect(wrapper.text()).toContain('略過 4 行非英文')
+  })
+
   it('does not mark lines when an engine was chosen by hand', () => {
     const wrapper = mount(PagePreview, {
       props: { photoUrl: 'blob:x', result: RESULT, activeParagraph: null },

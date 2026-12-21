@@ -61,6 +61,26 @@ def test_recognize_page_splits_list_items_unless_line_breaks_is_on(make_page: Pa
     assert [line.paragraph for line in result.lines] == [0, 1]
 
 
+def test_keep_drops_lines_that_are_not_english(make_page: PageMaker) -> None:
+    # 圖示、中文被辨識成亂碼：整行拿掉，前後兩行仍接成同一段，並回報略過幾行
+    page = make_page([["The manage-", "RD 7", "ment team met."], ["Next part."]])
+    answers = ["The manage-", "RD 7", "ment team met.", "Next part."]
+    result = recognize_page(page, lambda images: answers, keep=lambda text: text != "RD 7")
+    assert result.paragraphs == ["The management team met.", "Next part."]
+    assert [line.text for line in result.lines] == ["The manage-", "ment team met.", "Next part."]
+    assert [line.paragraph for line in result.lines] == [0, 0, 1]
+    assert result.skipped == 1
+    assert recognize_page(page, lambda images: answers).skipped == 0
+
+
+def test_keep_never_drops_the_second_half_of_a_hyphenated_word(make_page: PageMaker) -> None:
+    page = make_page([["The informa-", "tion."]])
+    answers = ["The informa-", "tion."]
+    result = recognize_page(page, lambda images: answers, keep=lambda text: text != "tion.")
+    assert result.paragraphs == ["The information."]
+    assert result.skipped == 0
+
+
 def test_recognize_page_with_no_text_skips_recognizer() -> None:
     def never(images: Sequence[Image.Image]) -> list[str]:
         raise AssertionError("沒有行就不該呼叫辨識")

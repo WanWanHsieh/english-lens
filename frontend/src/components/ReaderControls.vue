@@ -154,8 +154,11 @@ const formatRate = (value: number) => `${value.toFixed(1)}×`
 
 @media (width <= 900px) {
   .reader-controls {
-    padding: 12px 0;
-    background: transparent;
+    padding: 12px 16px;
+  }
+
+  .seg button {
+    padding: 0 12px;
   }
 }
 </style>

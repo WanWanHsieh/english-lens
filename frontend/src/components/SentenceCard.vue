@@ -384,7 +384,7 @@ const parts = computed(() => {
   stroke-linejoin: round;
 }
 
-/* 手機：固定在畫面底部，拇指按得到；照片上已有底線，放大圖收起來 */
+/* 手機：固定在畫面底部，拇指按得到；照片捲出畫面時，靠放大圖對照書上是哪一行 */
 @media (width <= 900px) {
   .sentence-card {
     position: fixed;
@@ -408,10 +408,6 @@ const parts = computed(() => {
     height: 4px;
     border-radius: 2px;
     background: var(--line-strong);
-  }
-
-  .crop {
-    display: none;
   }
 
   .english {

@@ -64,6 +64,7 @@ class PageResult:
     height: int
     lines: list[RecognizedLine]
     paragraphs: list[str]
+    skipped: int = 0  # 看起來不是英文、沒放進結果的行數
 
     @property
     def text(self) -> str:
@@ -104,6 +105,7 @@ def recognize_page(
     all_columns: bool = False,
     masker: TextMasker | None = None,
     line_breaks: bool = False,
+    keep: Callable[[str], bool] | None = None,
 ) -> PageResult:
     """辨識整頁或指定的框。
 
@@ -111,6 +113,7 @@ def recognize_page(
     `all_columns` 決定只留主欄還是所有欄。座標一律換回整張圖的座標。
     `line_breaks`：依原書斷行，每一行自成一段（不依行距分段，行尾連字號也不接回）。
     `masker`：文字偵測模型；給了就先找出文字範圍，範圍外的筆畫不參與切行（框內各自偵測）。
+    `keep`：判斷一行辨識結果要不要留下（例如濾掉圖示、中文被辨識成的亂碼）。
     """
     gray = page.convert("L")
     if regions:
@@ -153,6 +156,20 @@ def recognize_page(
     outputs = recognize(crops) if crops else []
     texts = [out if isinstance(out, str) else out.text for out in outputs]
     engines = [None if isinstance(out, str) else out.engine for out in outputs]
+    skipped = 0
+    if keep is not None:
+        # 接在行尾連字號後面、小寫開頭的行（例如只剩「tion.」）是斷字的後半，留下才接得回
+        kept = [
+            i
+            for i, text in enumerate(texts)
+            if keep(text)
+            or (i > 0 and texts[i - 1].rstrip().endswith("-") and text.lstrip()[:1].islower())
+        ]
+        skipped = len(texts) - len(kept)
+        boxes = [boxes[i] for i in kept]
+        texts = [texts[i] for i in kept]
+        engines = [engines[i] for i in kept]
+        groups = [groups[i] for i in kept]
     if not line_breaks:  # 依原書斷行時本來就每行一段
         groups = split_list_items(boxes, texts, groups)
     paragraphs, labels = build_paragraphs(texts, groups)
@@ -160,4 +177,4 @@ def recognize_page(
         RecognizedLine(box, text, label, engine)
         for box, text, label, engine in zip(boxes, texts, labels, engines, strict=True)
     ]
-    return PageResult(gray.width, gray.height, lines, paragraphs)
+    return PageResult(gray.width, gray.height, lines, paragraphs, skipped)

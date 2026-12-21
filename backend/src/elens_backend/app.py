@@ -35,6 +35,7 @@ from elens_backend.pipeline import (
 )
 from elens_backend.ratelimit import RateLimiter, client_ip, env_rate_limit, retry_after_header
 from elens_backend.segment import LineBox, PageTooComplexError
+from elens_backend.textfilter import looks_english
 from elens_backend.translate import (
     ParagraphTranslator,
     TranslatorBusyError,
@@ -100,6 +101,7 @@ class RecognizeResponse(BaseModel):
     text: str
     paragraphs: list[str]
     lines: list[Line]
+    skipped: int = Field(0, description="看起來不是英文（圖示、中文等）而略過的行數")
 
 
 class LookupResponse(BaseModel):
@@ -167,6 +169,11 @@ def create_app(
     origins = _env_cors_origins() if cors_origins is None else cors_origins
     registry = engines or default_engines()
     words = dictionary or _open_default_dictionary()
+    keep_line = (
+        (lambda text: looks_english(text, lambda word: words.lookup(word) is not None))
+        if words
+        else None
+    )
     translate_paragraphs = translator or default_translator()
     text_masker = default_masker() if masker == "default" else masker
     slots = threading.BoundedSemaphore(MAX_CONCURRENT_PAGES)
@@ -249,6 +256,7 @@ def create_app(
                     all_columns=all_columns,
                     masker=text_masker,
                     line_breaks=line_breaks,
+                    keep=keep_line,
                 )
         except ImageTooLargeError as error:
             raise HTTPException(status_code=413, detail=str(error)) from error
@@ -267,6 +275,7 @@ def create_app(
             height=result.height,
             text=result.text,
             paragraphs=result.paragraphs,
+            skipped=result.skipped,
             lines=[
                 Line(
                     box=Box(

@@ -28,6 +28,8 @@ export interface RecognizeResponse {
   text: string
   paragraphs: string[]
   lines: RecognizedLine[]
+  /** 看起來不是英文（圖示、中文等）而略過的行數；舊版後端沒有這個欄位 */
+  skipped?: number
 }
 
 export interface LookupResponse {

@@ -245,6 +245,7 @@ function removeRegion(index: number) {
         （<span class="tesseract-key">橘色虛線</span> {{ tesseractLines }} 行沒把握，改用
         Tesseract）
       </template>
+      <template v-if="result.skipped">・略過 {{ result.skipped }} 行非英文</template>
     </figcaption>
   </figure>
 </template>
