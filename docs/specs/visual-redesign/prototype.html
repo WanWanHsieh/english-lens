@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>English Lens 視覺改版原型</title>
+<!-- Google Fonts：Newsreader（英文襯線）、Noto Serif TC（中文標題）、Inter + Noto Sans TC（介面）。離線時退回 Georgia / 系統字。 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* 色彩：紙 / 墨 / 一個品牌綠 / 一個標記朱紅 */
+  --paper: #f6f2e9;
+  --surface: #fffdf8;
+  --sunk: #eee8da;
+  --ink: #1f2421;
+  --ink-soft: #454e49;
+  --ink-muted: #5f6862;
+  --line: rgb(31 36 33 / 12%);
+  --line-strong: rgb(31 36 33 / 28%);
+  --brand: #17403c;
+  --brand-hover: #1f5651;
+  --brand-tint: #e2ebe7;
+  --mark: #b93a25;
+  --mark-tint: rgb(185 58 37 / 10%);
+
+  /* 字體 */
+  --font-display: 'Noto Serif TC', 'Newsreader', Georgia, serif;
+  --font-reading: 'Newsreader', Georgia, 'Noto Serif TC', serif;
+  --font-ui: 'Inter', 'Noto Sans TC', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* 間距（4pt 刻度）與圓角 */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 72px;
+  --r-sm: 8px; --r-md: 14px; --r-lg: 22px; --r-pill: 999px;
+  --shadow-float: 0 14px 32px -18px rgb(23 64 60 / 45%), 0 1px 2px rgb(31 36 33 / 8%);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p { margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg.i.solid { fill: currentColor; stroke: none; }
+
+/* ---------- 原型切換列（不是正式畫面） ---------- */
+.specbar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; padding: var(--s2) var(--s4); background: #1f2421; color: #e9e5da; font-size: 13px; }
+.specbar b { font-weight: 600; margin-right: var(--s2); }
+.specbar button { min-height: 36px; padding: 0 var(--s4); border: 1px solid rgb(255 255 255 / 25%); border-radius: var(--r-pill); background: transparent; color: inherit; font-size: 13px; }
+.specbar button[aria-pressed="true"] { background: #f6f2e9; color: #1f2421; border-color: #f6f2e9; }
+.view { display: none; }
+.view.on { display: block; }
+
+/* ---------- 共用元件 ---------- */
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 var(--s5); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s5) 0; }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--brand); text-decoration: none; }
+.brand svg { width: 30px; height: 30px; }
+.brand span { font-family: var(--font-reading); font-size: 22px; font-weight: 600; letter-spacing: .01em; line-height: 1; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding: 0 22px; border: 1px solid transparent; border-radius: var(--r-pill); font-size: 15px; font-weight: 500; transition: background .15s, border-color .15s; white-space: nowrap; }
+.btn.primary { background: var(--brand); color: #fff; }
+.btn.primary:hover { background: var(--brand-hover); }
+.btn.outline { background: transparent; border-color: var(--line-strong); color: var(--ink); }
+.btn.outline:hover { background: var(--sunk); }
+.btn.ghost { background: transparent; color: var(--ink-soft); padding: 0 var(--s3); }
+.btn.ghost:hover { background: var(--sunk); }
+.icon-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--ink-soft); }
+.icon-btn:hover { background: var(--sunk); }
+.icon-btn:disabled { opacity: .35; cursor: default; }
+.play { display: inline-grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 50%; background: var(--brand); color: #fff; }
+.play:hover { background: var(--brand-hover); }
+.play.sm { width: 44px; height: 44px; }
+.play .pause { display: none; }
+.is-playing .play .pause { display: block; }
+.is-playing .play .go { display: none; }
+.seg { display: inline-flex; padding: 3px; border-radius: var(--r-pill); background: var(--sunk); }
+.seg button { min-height: 38px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: transparent; font-size: 14px; color: var(--ink-soft); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(31 36 33 / 14%); }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: transparent; font-size: 14px; color: var(--ink-soft); }
+.chip[aria-pressed="true"] { background: var(--brand-tint); border-color: var(--brand); color: var(--brand); font-weight: 600; }
+.chip .dot { width: 14px; height: 14px; border: 1.5px solid currentColor; border-radius: 4px; display: inline-block; position: relative; }
+.chip[aria-pressed="true"] .dot { background: var(--brand); border-color: var(--brand); }
+.chip[aria-pressed="true"] .dot::after { content: ""; position: absolute; left: 3.5px; top: .5px; width: 4px; height: 8px; border: solid #fff; border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--mark); }
+
+/* 取景框四角：品牌母題（Logo、上傳區、照片都用） */
+.corners { position: absolute; inset: 14px; pointer-events: none; --c: var(--ink-muted); }
+.corners i { position: absolute; width: 22px; height: 22px; border: 2px solid var(--c); transition: border-color .15s; }
+.corners i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-top-left-radius: 8px; }
+.corners i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-top-right-radius: 8px; }
+.corners i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-bottom-left-radius: 8px; }
+.corners i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-bottom-right-radius: 8px; }
+
+/* ---------- 首頁 ---------- */
+.hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: var(--s8); align-items: center; padding: var(--s7) 0 var(--s8); }
+.hero h1 { margin: var(--s3) 0 var(--s4); font-family: var(--font-display); font-size: clamp(2rem, 4.4vw, 3.25rem); line-height: 1.25; font-weight: 700; letter-spacing: .01em; }
+.hero h1 em { font-style: normal; background: var(--mark-tint); box-shadow: inset 0 -3px 0 var(--mark); padding: 0 .1em 1px; }
+.lead { max-width: 30em; color: var(--ink-soft); font-size: 1.05rem; line-height: 1.8; }
+.facts { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: var(--s5) 0 0; padding: 0; list-style: none; font-size: 14px; color: var(--ink-muted); }
+.facts li::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--brand); vertical-align: middle; }
+.drop { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s4); padding: var(--s7) var(--s5); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); text-align: center; transition: background .15s; }
+.drop:hover { background: var(--brand-tint); }
+.drop:hover .corners { --c: var(--brand); }
+.drop .sample { width: 92px; padding: 14px 12px; border-radius: 6px; background: var(--paper); border: 1px solid var(--line); display: grid; gap: 7px; }
+.drop .sample i { display: block; height: 4px; border-radius: 2px; background: var(--line-strong); }
+.drop .sample i:nth-child(2) { width: 70%; }
+.drop .sample i.m { background: var(--mark); width: 85%; }
+.drop h2 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; }
+.drop .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s3); }
+.drop .note { font-size: 13px; color: var(--ink-muted); }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line-strong); }
+.steps li { list-style: none; padding: var(--s5) var(--s5) var(--s6) 0; }
+.steps li + li { padding-left: var(--s5); border-left: 1px solid var(--line); }
+.steps ol { display: contents; margin: 0; padding: 0; }
+.steps .n { font-family: var(--font-reading); font-size: 28px; font-weight: 500; color: var(--mark); line-height: 1; }
+.steps h3 { margin: var(--s3) 0 var(--s1); font-size: 16px; font-weight: 600; }
+.steps p { font-size: 14px; color: var(--ink-soft); }
+.foot { padding: var(--s5) 0 var(--s7); font-size: 13px; color: var(--ink-muted); }
+
+/* ---------- 照片（用 CSS 畫的示意） ---------- */
+.photo { position: relative; container-type: inline-size; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--r-md); background: #cfcabf; }
+.photo .page { position: absolute; inset: 7% 5% 9%; padding: 7% 7%; transform: rotate(-.8deg); background: #f3f1ec; box-shadow: 0 2px 10px rgb(0 0 0 / 18%); font-family: var(--font-reading); font-size: 3.1cqw; line-height: 1.75; color: #2a2a2a; }
+.photo h4 { margin: 0 0 2.6cqw; font-size: 3.5cqw; font-weight: 600; }
+.photo p { margin: 0 0 2.4cqw; }
+.photo .u { text-decoration: underline; text-decoration-color: rgb(31 36 33 / 38%); text-decoration-thickness: 1px; text-underline-offset: .22em; }
+.photo .u.cur { text-decoration-color: var(--mark); text-decoration-thickness: .22cqw; background: var(--mark-tint); }
+.photo .badge { position: absolute; left: 12px; bottom: 12px; padding: 4px 12px; border-radius: var(--r-pill); background: rgb(31 36 33 / 72%); color: #fff; font-size: 12px; line-height: 1.6; }
+.photo .corners { --c: rgb(255 255 255 / 85%); inset: 10px; }
+.photo .corners i { width: 16px; height: 16px; }
+
+/* ---------- 辨識工具列 ---------- */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s3) 0 var(--s5); border-top: 1px solid var(--line); }
+.toolbar .grow { flex: 1; }
+.toolbar .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.toolbar .sep { width: 1px; height: 24px; background: var(--line-strong); margin: 0 var(--s2); }
+.set-btn { display: none; }
+
+/* ---------- 朗讀頁 ---------- */
+.work { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: var(--s6); align-items: start; padding-bottom: var(--s7); }
+.col { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
+.note-line { font-size: 13px; color: var(--ink-muted); }
+.scard { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5) var(--s5) var(--s3); border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-float); }
+.scard .head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); font-size: 13px; color: var(--ink-muted); }
+.scard .count { font-weight: 600; color: var(--ink); letter-spacing: .02em; }
+.scard .count span { font-weight: 400; color: var(--ink-muted); }
+.prog { display: flex; gap: 3px; flex: 1; max-width: 160px; }
+.prog i { flex: 1; height: 3px; border-radius: 2px; background: var(--line-strong); }
+.prog i.done { background: var(--brand); }
+.prog i.now { background: var(--mark); }
+.state { display: inline-flex; align-items: center; gap: 8px; color: var(--mark); font-weight: 500; }
+.wave { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.wave i { width: 3px; height: 5px; border-radius: 2px; background: currentColor; }
+.is-playing .wave i { animation: wave 1s ease-in-out infinite; }
+.wave i:nth-child(2) { animation-delay: .15s; } .wave i:nth-child(3) { animation-delay: .3s; } .wave i:nth-child(4) { animation-delay: .45s; }
+@keyframes wave { 50% { height: 14px; } }
+.state .paused { display: none; }
+.scard:not(.is-playing) .state, .sheet:not(.is-playing) .state { color: var(--ink-muted); }
+.scard:not(.is-playing) .state .live, .sheet:not(.is-playing) .state .live { display: none; }
+.scard:not(.is-playing) .state .paused, .sheet:not(.is-playing) .state .paused { display: inline; }
+.crop { padding: var(--s3) var(--s4); border-radius: var(--r-sm); background: #ece9e1; font-family: var(--font-reading); font-size: 13px; line-height: 1.8; color: #333; overflow: hidden; }
+.crop .u { text-decoration: underline; text-decoration-color: var(--mark); text-decoration-thickness: 2px; text-underline-offset: 3px; background: var(--mark-tint); }
+.en { font-family: var(--font-reading); font-size: clamp(1.4rem, 2.2vw, 1.75rem); line-height: 1.5; font-weight: 400; letter-spacing: -.003em; }
+.en mark { padding: 0 4px; margin: 0 -4px; border-radius: 5px; background: var(--mark-tint); color: var(--mark); }
+.zh { padding-left: var(--s3); border-left: 2px solid var(--line-strong); font-size: 15px; line-height: 1.75; color: var(--ink-soft); }
+.ctrl { display: flex; align-items: center; justify-content: space-between; padding-top: var(--s2); border-top: 1px solid var(--line); }
+.ctrl .btn.ghost { min-width: 96px; }
+
+/* 側欄 */
+.side { position: sticky; top: var(--s4); display: flex; flex-direction: column; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); overflow: hidden; max-height: calc(100vh - 32px); }
+.tabs { display: flex; gap: var(--s5); padding: 0 var(--s5); border-bottom: 1px solid var(--line); }
+.tabs button { position: relative; min-height: 52px; padding: 0; border: 0; background: none; font-size: 15px; color: var(--ink-muted); }
+.tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+.tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--brand); }
+.player { display: grid; gap: var(--s3); padding: var(--s4) var(--s5); border-bottom: 1px solid var(--line); background: var(--paper); }
+.player .row { display: flex; align-items: center; gap: var(--s3); }
+.player .row .push { margin-left: auto; }
+.rate { display: grid; grid-template-columns: auto 1fr 3em; align-items: center; gap: var(--s3); font-size: 14px; color: var(--ink-soft); }
+.rate .v { text-align: right; font-variant-numeric: tabular-nums; }
+.range { appearance: none; width: 100%; height: 44px; background: transparent; }
+.range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line-strong); }
+.range::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line-strong); }
+.range::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; border: 3px solid var(--surface); background: var(--brand); box-shadow: 0 0 0 1px var(--brand); }
+.range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--surface); background: var(--brand); box-shadow: 0 0 0 1px var(--brand); }
+.voice { font-size: 12.5px; color: var(--ink-muted); }
+.switch-row { display: flex; align-items: center; gap: var(--s3); min-height: 44px; font-size: 14px; }
+.switch { position: relative; width: 40px; height: 24px; border: 0; border-radius: var(--r-pill); background: var(--line-strong); padding: 0; flex: none; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch[aria-checked="true"] { background: var(--brand); }
+.switch[aria-checked="true"]::after { transform: translateX(16px); }
+.switch-row small { color: var(--ink-muted); font-size: 12.5px; }
+.read { padding: var(--s4) var(--s5) var(--s5); overflow-y: auto; }
+.wcard { position: sticky; top: 0; z-index: 1; margin-bottom: var(--s4); padding: var(--s4); border-radius: var(--r-sm); background: var(--brand); color: #fff; box-shadow: var(--shadow-float); }
+.wcard .w { display: flex; align-items: baseline; gap: var(--s3); }
+.wcard h3 { font-family: var(--font-reading); font-size: 26px; font-weight: 500; }
+.wcard .ph { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: var(--s1) 0 var(--s2); font-size: 14px; color: rgb(255 255 255 / 85%); }
+.wcard .ph b { font-weight: 500; color: #fff; margin-left: 4px; font-family: 'Lucida Sans Unicode', 'Segoe UI', sans-serif; }
+.wcard .mean { font-size: 15px; }
+.wcard .row { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s3); }
+.wcard .pill { min-height: 36px; padding: 0 var(--s4); border: 1px solid rgb(255 255 255 / 40%); border-radius: var(--r-pill); background: transparent; color: #fff; font-size: 13px; }
+.wcard .pill:hover { background: rgb(255 255 255 / 12%); }
+.wcard .x { margin-left: auto; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: #fff; font-size: 20px; line-height: 1; }
+.para { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) 0; }
+.para + .para { border-top: 1px solid var(--line); }
+.para .txt { flex: 1; min-width: 0; }
+.para .e { font-family: var(--font-reading); font-size: 1.2rem; line-height: 1.85; }
+.para .e .s { border-radius: 4px; cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.para .e .s:hover { background: var(--brand-tint); }
+.para .e .s.cur { background: var(--mark-tint); box-shadow: inset 0 -2px 0 var(--mark); }
+.para .z { margin-top: 2px; font-size: 14.5px; line-height: 1.75; color: var(--ink-soft); padding-left: var(--s3); border-left: 2px solid var(--line); }
+.para .z.pin { border-left-color: var(--mark); color: var(--ink); }
+.para .sp { flex: none; width: 44px; height: 44px; margin: -6px -8px 0 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-muted); display: grid; place-items: center; }
+.para .sp:hover { background: var(--sunk); color: var(--brand); }
+.para .sp.on { color: var(--mark); }
+.title-p .e { font-size: 1.35rem; font-weight: 600; }
+
+/* ---------- 手機 ---------- */
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s7); align-items: start; padding: var(--s6) 0 var(--s8); }
+.phone { width: min(100%, 390px); height: 780px; margin: 0 auto; display: flex; flex-direction: column; position: relative; overflow: hidden; border: 9px solid #1f2421; border-radius: 40px; background: var(--paper); }
+.phone .scroll { flex: 1; overflow-y: auto; padding: 0 var(--s4) 220px; }
+.phone .top { padding: var(--s4) 0 var(--s3); }
+.phone .brand svg { width: 26px; height: 26px; }
+.phone .brand span { font-size: 19px; }
+.phone .toolbar { padding: var(--s3) 0; border: 0; flex-wrap: nowrap; }
+.phone .toolbar .tools, .phone .toolbar .sep { display: none; }
+.phone .set-btn { display: inline-flex; flex: 1; justify-content: space-between; }
+.phone .photo { border-radius: var(--r-sm); }
+.phone .side { position: static; max-height: none; border: 0; background: transparent; border-radius: 0; margin-top: var(--s4); overflow: visible; }
+.phone .tabs { padding: 0; }
+.phone .player { margin: 0; padding: var(--s3) 0; background: transparent; }
+.phone .read { padding: var(--s3) 0 0; overflow: visible; }
+.phone .para .e { font-size: 1.1rem; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3) var(--s4) var(--s4); border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--surface); box-shadow: 0 -12px 32px -12px rgb(31 36 33 / 28%); border-top: 1px solid var(--line); }
+.sheet::before { content: ""; align-self: center; width: 36px; height: 4px; border-radius: 2px; background: var(--line-strong); }
+.sheet .head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: var(--ink-muted); }
+.sheet .count { font-weight: 600; color: var(--ink); }
+.sheet .en { font-size: 1.3rem; }
+.sheet .zh { font-size: 14px; line-height: 1.65; }
+.sheet .ctrl { border: 0; padding: 0; }
+.notes { display: grid; gap: var(--s4); font-size: 14px; color: var(--ink-soft); }
+.notes h3 { font-family: var(--font-display); font-size: 18px; }
+.notes ul { margin: 0; padding-left: 1.2em; display: grid; gap: var(--s2); }
+
+/* ---------- 窄螢幕 ---------- */
+@media (max-width: 900px) {
+  .wrap { padding: 0 var(--s4); }
+  .hero { grid-template-columns: 1fr; gap: var(--s6); padding: var(--s4) 0 var(--s6); }
+  .steps { grid-template-columns: 1fr; }
+  .steps li, .steps li + li { padding: var(--s4) 0; border-left: 0; }
+  .steps li + li { border-top: 1px solid var(--line); }
+  .work { grid-template-columns: 1fr; }
+  .side { position: static; max-height: none; }
+  .stage { grid-template-columns: 1fr; }
+  .notes { display: none; }
+  .chip { min-height: 44px; }
+  .seg button { min-height: 40px; }
+  .drop { padding: var(--s6) var(--s4); }
+}
+@media (pointer: coarse) {
+  /* 手機首頁：拍照才是主要動作 */
+  .drop .acts .btn:first-child { order: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .wave i { animation: none !important; height: 9px; } }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.1-1.8A1.5 1.5 0 0 1 10.1 4.5h3.8a1.5 1.5 0 0 1 1.3.7L16.3 7h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.2"/></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17l4.5-4.5L13 16l2.5-2.5L19 17"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <!-- 標誌：取景框四角＋文字行，其中一行畫朱紅底線 -->
+  <symbol id="logo" viewBox="0 0 32 32">
+    <path d="M3 10V6a3 3 0 0 1 3-3h4M22 3h4a3 3 0 0 1 3 3v4M29 22v4a3 3 0 0 1-3 3h-4M10 29H6a3 3 0 0 1-3-3v-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M9 12.5h14M9 17h9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M9 22h14" fill="none" stroke="#b93a25" stroke-width="2.6" stroke-linecap="round"/>
+  </symbol>
+</svg>
+
+<!-- 照片示意（三個畫面共用） -->
+<template id="t-photo">
+  <div class="photo" role="img" aria-label="拍下的英文頁面，正在念的句子有紅色底線">
+    <div class="page">
+      <h4>Notice to All Staff</h4>
+      <p><span class="u">Our quarterly planning meeting will be held next Thursday at 10 a.m. in the main conference room.</span> <span class="u cur">Every department manager is expected to attend and to bring a short summary of last quarter's results.</span></p>
+      <p><span class="u">Please review the attached agenda before the meeting.</span> <span class="u">If you would like to add a topic, send it to Ms. Chen by Tuesday afternoon.</span> <span class="u">Coffee and light snacks will be provided, so there is no need to bring your own.</span></p>
+      <p><span class="u">Thank you for your cooperation.</span> <span class="u">We look forward to a productive discussion.</span></p>
+    </div>
+    <span class="corners"><i></i><i></i><i></i><i></i></span>
+    <span class="badge">找到 8 行・4 段</span>
+  </div>
+</template>
+
+<nav class="specbar" aria-label="原型畫面切換">
+  <b>原型</b>
+  <button type="button" data-go="landing" aria-pressed="true">1 首頁</button>
+  <button type="button" data-go="desktop" aria-pressed="false">2 桌面朗讀中</button>
+  <button type="button" data-go="mobile" aria-pressed="false">3 手機朗讀中</button>
+</nav>
+
+<!-- ================= 1. 首頁 ================= -->
+<section class="view on" id="landing">
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="#" aria-label="English Lens"><svg><use href="#logo"/></svg><span>English Lens</span></a>
+    </header>
+
+    <main class="hero">
+      <div>
+        <p class="eyebrow">Photo to Speech</p>
+        <h1>拍一頁英文，<br>聽它<em>一句一句</em>念出來。</h1>
+        <p class="lead">用自己訓練的 CRNN 讀出印刷英文，整篇朗讀並標亮目前的句子。點單字看音標與中文，每段都能對照翻譯。</p>
+        <ul class="facts">
+          <li>自行訓練的辨識模型</li>
+          <li>字典與翻譯離線執行</li>
+          <li>美式／英式發音</li>
+        </ul>
+      </div>
+
+      <div class="drop">
+        <span class="corners"><i></i><i></i><i></i><i></i></span>
+        <div class="sample" aria-hidden="true"><i></i><i></i><i class="m"></i><i></i></div>
+        <h2>把整頁印刷英文拍下來</h2>
+        <div class="acts">
+          <button class="btn primary" type="button"><svg class="i"><use href="#i-img"/></svg>選擇照片</button>
+          <button class="btn outline" type="button"><svg class="i"><use href="#i-cam"/></svg>拍照</button>
+        </div>
+        <p class="note">或把照片拖到這裡 ・ JPG、PNG、WebP，10 MB 以內</p>
+      </div>
+    </main>
+
+    <ol class="steps" style="padding:0;margin:0">
+      <li><span class="n">01</span><h3>拍照辨識</h3><p>框出要讀的範圍，沒框就辨識整張。</p></li>
+      <li><span class="n">02</span><h3>逐句朗讀</h3><p>照片上畫底線，念到哪一句一眼看得到。</p></li>
+      <li><span class="n">03</span><h3>查字、對照</h3><p>點單字查 KK 音標與中文，段落可顯示翻譯。</p></li>
+    </ol>
+    <p class="foot">English Lens ・ CNN + 雙向 LSTM + CTC ・ 僅支援印刷體英文</p>
+  </div>
+</section>
+
+<!-- ================= 2. 桌面朗讀中 ================= -->
+<section class="view" id="desktop">
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="#" aria-label="English Lens"><svg><use href="#logo"/></svg><span>English Lens</span></a>
+      <button class="btn outline" type="button"><svg class="i"><use href="#i-img"/></svg>換一張照片</button>
+    </header>
+
+    <div class="toolbar" role="group" aria-label="辨識設定">
+      <div class="tools">
+        <button class="chip" type="button" aria-pressed="false">框選範圍</button>
+        <button class="chip" type="button" aria-pressed="false"><span class="dot"></span>辨識所有欄</button>
+        <button class="chip" type="button" aria-pressed="false"><span class="dot"></span>依原書斷行</button>
+      </div>
+      <span class="sep"></span>
+      <div class="seg" role="group" aria-label="辨識引擎">
+        <button type="button" aria-pressed="true">自動</button>
+        <button type="button" aria-pressed="false">我的模型（CRNN）</button>
+        <button type="button" aria-pressed="false">Tesseract</button>
+      </div>
+      <span class="grow"></span>
+      <button class="btn primary" type="button">重新辨識</button>
+    </div>
+
+    <main class="work">
+      <div class="col">
+        <p class="note-line">沒找到書頁的四個角，用原圖辨識</p>
+        <div data-photo></div>
+
+        <section class="scard is-playing" aria-label="目前這句">
+          <div class="head">
+            <span class="count">第 3 句 <span>/ 8</span></span>
+            <span class="prog" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="now"></i><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="state"><span class="wave live" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="live">朗讀中</span><span class="paused">已暫停</span></span>
+          </div>
+          <p class="crop" lang="en">…and the main conference room. <span class="u">Every department manager is expected to attend and to bring a short summary of last quarter's results.</span></p>
+          <p class="en" lang="en">Every department manager is expected to <mark>attend</mark> and to bring a short summary of last quarter's results.</p>
+          <p class="zh" lang="zh-Hant-TW" aria-live="polite">每個部門經理都要出席，並帶一份上一季成果的簡短摘要。</p>
+          <nav class="ctrl" aria-label="切換句子">
+            <button class="btn ghost" type="button"><svg class="i"><use href="#i-prev"/></svg>上一句</button>
+            <button class="play" type="button" data-toggle aria-label="暫停"><svg class="i solid go"><use href="#i-play"/></svg><svg class="i solid pause"><use href="#i-pause"/></svg></button>
+            <button class="btn ghost" type="button">下一句<svg class="i"><use href="#i-next"/></svg></button>
+          </nav>
+        </section>
+      </div>
+
+      <aside class="side is-playing" aria-label="全文">
+        <div class="tabs" role="tablist">
+          <button role="tab" aria-selected="true" type="button">朗讀</button>
+          <button role="tab" aria-selected="false" type="button">修正文字</button>
+        </div>
+        <div class="player">
+          <div class="row">
+            <button class="play sm" type="button" data-toggle aria-label="暫停"><svg class="i solid go"><use href="#i-play"/></svg><svg class="i solid pause"><use href="#i-pause"/></svg></button>
+            <button class="btn ghost" type="button">停止</button>
+            <div class="seg push" role="group" aria-label="口音"><button type="button" aria-pressed="true">美式</button><button type="button" aria-pressed="false">英式</button></div>
+          </div>
+          <label class="rate"><span>速度</span><input class="range" type="range" min="0.5" max="1.5" step="0.1" value="1" aria-label="朗讀速度"><span class="v">1.0×</span></label>
+          <p class="voice">語音：Microsoft Mark - English (United States)</p>
+        </div>
+        <div class="read">
+          <div class="switch-row"><button class="switch" type="button" role="switch" aria-checked="true" aria-label="顯示中文"></button><span>顯示中文</span><small>離線翻譯，僅供參考</small></div>
+
+          <section class="wcard" aria-label="單字 attend">
+            <div class="w"><h3 lang="en">attend</h3></div>
+            <div class="ph"><span>KK<b>[əˈtɛnd]</b></span><span>IPA<b>/əˈtɛnd/</b></span></div>
+            <p class="mean">vt. 出席；參加；照料</p>
+            <div class="row"><button class="pill" type="button">美式</button><button class="pill" type="button">英式</button><button class="x" type="button" aria-label="關閉">×</button></div>
+          </section>
+
+          <div class="para title-p"><div class="txt"><p class="e" lang="en"><span class="s">Notice to All Staff</span></p></div><button class="sp" type="button" aria-label="念這段"><svg class="i"><use href="#i-sound"/></svg></button></div>
+          <div class="para"><div class="txt">
+            <p class="e" lang="en"><span class="s">Our quarterly planning meeting will be held next Thursday at 10 a.m. in the main conference room.</span> <span class="s cur">Every department manager is expected to attend and to bring a short summary of last quarter's results.</span></p>
+            <p class="z pin" lang="zh-Hant-TW">我們的季度規劃會議將於下週四上午十點在大會議室舉行。每位部門經理都需出席，並帶一份上一季成果的簡短摘要。</p>
+          </div><button class="sp on" type="button" aria-label="停止念這段"><svg class="i"><use href="#i-sound"/></svg></button></div>
+          <div class="para"><div class="txt">
+            <p class="e" lang="en"><span class="s">Please review the attached agenda before the meeting.</span> <span class="s">If you would like to add a topic, send it to Ms. Chen by Tuesday afternoon.</span> <span class="s">Coffee and light snacks will be provided, so there is no need to bring your own.</span></p>
+            <p class="z" lang="zh-Hant-TW">請在會議前審閱附上的議程。若您想新增議題，請於週二下午前寄給陳小姐。現場將提供咖啡與輕食，無需自備。</p>
+          </div><button class="sp" type="button" aria-label="念這段"><svg class="i"><use href="#i-sound"/></svg></button></div>
+          <div class="para"><div class="txt">
+            <p class="e" lang="en"><span class="s">Thank you for your cooperation.</span> <span class="s">We look forward to a productive discussion.</span></p>
+            <p class="z" lang="zh-Hant-TW">感謝您的配合。期待一場富有成效的討論。</p>
+          </div><button class="sp" type="button" aria-label="念這段"><svg class="i"><use href="#i-sound"/></svg></button></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+</section>
+
+<!-- ================= 3. 手機朗讀中 ================= -->
+<section class="view" id="mobile">
+  <div class="wrap">
+    <div class="stage">
+      <div class="phone" aria-label="手機畫面示意（390px）">
+        <div class="scroll">
+          <header class="top">
+            <a class="brand" href="#" aria-label="English Lens"><svg><use href="#logo"/></svg><span>English Lens</span></a>
+            <button class="icon-btn" type="button" aria-label="換一張照片"><svg class="i"><use href="#i-img"/></svg></button>
+          </header>
+          <div class="toolbar">
+            <button class="chip set-btn" type="button">辨識設定：自動<svg class="i"><use href="#i-down"/></svg></button>
+            <button class="btn primary" type="button">重新辨識</button>
+          </div>
+          <div data-photo></div>
+
+          <div class="side is-playing">
+            <div class="tabs" role="tablist">
+              <button role="tab" aria-selected="true" type="button">朗讀</button>
+              <button role="tab" aria-selected="false" type="button">修正文字</button>
+            </div>
+            <div class="player">
+              <div class="row">
+                <div class="seg" role="group" aria-label="口音"><button type="button" aria-pressed="true">美式</button><button type="button" aria-pressed="false">英式</button></div>
+                <label class="rate push" style="flex:1;grid-template-columns:auto 1fr 3em"><span>速度</span><input class="range" type="range" min="0.5" max="1.5" step="0.1" value="1" aria-label="朗讀速度"><span class="v">1.0×</span></label>
+              </div>
+              <div class="switch-row"><button class="switch" type="button" role="switch" aria-checked="true" aria-label="顯示中文"></button><span>顯示中文</span></div>
+            </div>
+            <div class="read">
+              <div class="para"><div class="txt">
+                <p class="e" lang="en"><span class="s">Our quarterly planning meeting will be held next Thursday at 10 a.m. in the main conference room.</span> <span class="s cur">Every department manager is expected to attend and to bring a short summary of last quarter's results.</span></p>
+                <p class="z pin" lang="zh-Hant-TW">我們的季度規劃會議將於下週四上午十點在大會議室舉行。每位部門經理都需出席，並帶一份上一季成果的簡短摘要。</p>
+              </div><button class="sp on" type="button" aria-label="停止念這段"><svg class="i"><use href="#i-sound"/></svg></button></div>
+              <div class="para"><div class="txt">
+                <p class="e" lang="en"><span class="s">Please review the attached agenda before the meeting.</span> <span class="s">If you would like to add a topic, send it to Ms. Chen by Tuesday afternoon.</span></p>
+                <p class="z" lang="zh-Hant-TW">請在會議前審閱附上的議程。若您想新增議題，請於週二下午前寄給陳小姐。</p>
+              </div><button class="sp" type="button" aria-label="念這段"><svg class="i"><use href="#i-sound"/></svg></button></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 固定在底部的句子卡：單手拇指就能控制 -->
+        <section class="sheet is-playing" aria-label="目前這句">
+          <div class="head">
+            <span class="count">第 3 句 / 8</span>
+            <span class="state"><span class="wave live" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="live">朗讀中</span><span class="paused">已暫停</span></span>
+          </div>
+          <p class="en" lang="en">Every department manager is expected to <mark>attend</mark> and to bring a short summary of last quarter's results.</p>
+          <p class="zh" lang="zh-Hant-TW" aria-live="polite">每個部門經理都要出席，並帶一份上一季成果的簡短摘要。</p>
+          <nav class="ctrl" aria-label="切換句子">
+            <button class="btn ghost" type="button"><svg class="i"><use href="#i-prev"/></svg>上一句</button>
+            <button class="play" type="button" data-toggle aria-label="暫停"><svg class="i solid go"><use href="#i-play"/></svg><svg class="i solid pause"><use href="#i-pause"/></svg></button>
+            <button class="btn ghost" type="button">下一句<svg class="i"><use href="#i-next"/></svg></button>
+          </nav>
+        </section>
+      </div>
+
+      <aside class="notes">
+        <h3>手機版重點</h3>
+        <ul>
+          <li>句子卡固定在畫面底部，拇指可及，捲動全文時仍看得到目前這句。</li>
+          <li>辨識設定收成一行，照片一進來就在第一屏。</li>
+          <li>放大圖在手機隱藏，照片上已有紅色底線。</li>
+          <li>預設使用拍照：手機首頁「拍照」為主按鈕。</li>
+        </ul>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<script>
+  // 照片示意：同一份樣板放進三處
+  document.querySelectorAll('[data-photo]').forEach(function (slot) {
+    slot.appendChild(document.getElementById('t-photo').content.cloneNode(true));
+  });
+  // 畫面切換
+  var views = document.querySelectorAll('.view');
+  var buttons = document.querySelectorAll('.specbar button');
+  function go(id) {
+    views.forEach(function (v) { v.classList.toggle('on', v.id === id); });
+    buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.go === id)); });
+    window.scrollTo(0, 0);
+    history.replaceState(null, '', '#' + id);
+  }
+  buttons.forEach(function (b) { b.addEventListener('click', function () { go(b.dataset.go); }); });
+  var start = location.hash.slice(1);
+  if (['landing', 'desktop', 'mobile'].indexOf(start) >= 0) go(start);
+  // 播放／暫停：同一個畫面裡的卡片、側欄一起切換
+  document.querySelectorAll('[data-toggle]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var scope = btn.closest('.view');
+      var playing = !btn.closest('.is-playing');
+      scope.querySelectorAll('.scard, .side, .sheet').forEach(function (el) { el.classList.toggle('is-playing', playing); });
+      scope.querySelectorAll('[data-toggle]').forEach(function (b) { b.setAttribute('aria-label', playing ? '暫停' : '繼續'); });
+    });
+  });
+  // chip／switch／segmented 只做視覺回饋
+  document.querySelectorAll('.chip[aria-pressed]:not(.set-btn)').forEach(function (c) {
+    c.addEventListener('click', function () { c.setAttribute('aria-pressed', String(c.getAttribute('aria-pressed') !== 'true')); });
+  });
+  document.querySelectorAll('.switch').forEach(function (s) {
+    s.addEventListener('click', function () { s.setAttribute('aria-checked', String(s.getAttribute('aria-checked') !== 'true')); });
+  });
+  document.querySelectorAll('.seg').forEach(function (g) {
+    g.addEventListener('click', function (e) {
+      var t = e.target.closest('button'); if (!t) return;
+      g.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === t)); });
+    });
+  });
+  document.querySelectorAll('.range').forEach(function (r) {
+    r.addEventListener('input', function () { r.closest('.rate').querySelector('.v').textContent = Number(r.value).toFixed(1) + '×'; });
+  });
+</script>
+</body>
+</html>

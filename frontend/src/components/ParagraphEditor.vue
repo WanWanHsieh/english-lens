@@ -91,7 +91,7 @@ h2 {
 }
 
 .paragraph.active {
-  border-left-color: var(--highlight-strong);
+  border-left-color: var(--accent);
 }
 
 /* 自動長高靠隱藏的 mirror 量高度：字型要和 textarea 一致，否則高度算錯會出現捲軸 */

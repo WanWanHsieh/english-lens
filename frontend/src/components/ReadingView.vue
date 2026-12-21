@@ -112,7 +112,18 @@ watch(
         :title="speaking === group[0]!.paragraph ? '停止' : '只念這段'"
         @click="emit('paragraph', group[0]!.paragraph)"
       >
-        {{ speaking === group[0]!.paragraph ? '⏹' : '🔊' }}
+        <svg
+          v-if="speaking === group[0]!.paragraph"
+          viewBox="0 0 24 24"
+          class="icon solid"
+          aria-hidden="true"
+        >
+          <rect x="7" y="7" width="10" height="10" rx="2" />
+        </svg>
+        <svg v-else viewBox="0 0 24 24" class="icon" aria-hidden="true">
+          <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" />
+          <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+        </svg>
       </button>
     </div>
   </div>
@@ -129,8 +140,12 @@ watch(
 .paragraph {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
-  margin: 0 0 1em;
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.paragraph + .paragraph {
+  border-top: 1px solid var(--line);
 }
 
 .text {
@@ -143,9 +158,9 @@ p {
 }
 
 .chinese {
-  margin-top: 2px;
-  padding-left: 8px;
-  border-left: 3px solid transparent;
+  margin-top: 4px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
   font-family: var(--font-ui, inherit);
   font-size: 0.95rem;
   line-height: 1.7;
@@ -154,7 +169,7 @@ p {
 }
 
 .chinese.pinned {
-  border-left-color: var(--highlight-strong);
+  border-left-color: var(--reading-mark);
   color: var(--ink);
 }
 
@@ -165,19 +180,40 @@ p {
 
 .speak {
   flex: none;
-  width: 2.25rem;
-  height: 2.25rem;
-  border: 1px solid var(--line-strong);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px -10px 0 0;
+  border: 0;
   border-radius: 50%;
   background: transparent;
-  font-size: 1rem;
-  line-height: 1;
+  color: var(--ink-muted);
   cursor: pointer;
 }
 
-.speak:hover,
+.speak:hover {
+  background: var(--sunk);
+  color: var(--accent);
+}
+
 .speak.active {
-  background: var(--highlight);
+  color: var(--reading-mark);
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon.solid {
+  fill: currentColor;
+  stroke: none;
 }
 
 .speak:focus-visible {
@@ -203,7 +239,8 @@ p {
 }
 
 .sentence.current {
-  background: var(--highlight);
+  background: var(--reading-tint);
+  box-shadow: inset 0 -2px 0 var(--reading-mark);
 }
 
 .word {

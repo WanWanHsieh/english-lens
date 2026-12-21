@@ -1,23 +1,39 @@
-/* 紙本閱讀感：米白底、深青綠強調、念到的地方用螢光黃 */
+/*
+ * 像一本被認真讀過的書：米紙、墨色，一枝朱紅筆只畫「正在念的地方」。
+ * 設計說明見 docs/specs/visual-redesign/ui.md
+ */
 :root {
-  --bg: #f6f4ee;
-  --surface: #ffffff;
-  --ink: #23262b;
-  --ink-soft: #555a62;
-  --ink-muted: #8a8f97;
-  --line-strong: rgb(35 38 43 / 22%);
+  /* 色彩：紙／墨／一個品牌綠／一個標記朱紅 */
+  --bg: #f6f2e9;
+  --surface: #fffdf8;
+  --sunk: #eee8da;
+  --ink: #1f2421;
+  --ink-soft: #454e49;
+  --ink-muted: #5f6862; /* 對 --bg 約 5:1，符合 WCAG AA */
+  --line: rgb(31 36 33 / 12%);
+  --line-strong: rgb(31 36 33 / 28%);
 
-  --accent: #1f5f5b;
-  --accent-tint: #e3efed;
+  --accent: #17403c; /* 品牌墨綠：按鈕、字標 */
+  --accent-tint: #e2ebe7;
+  --reading-mark: #b93a25; /* 朱紅：只用於「正在念」 */
+  --reading-tint: rgb(185 58 37 / 10%);
+
+  /* 只給框選與 Tesseract 線，不用於一般介面 */
   --highlight: #ffe58a;
   --highlight-strong: #e0a800;
-  --tesseract-line: #d9623b; /* 「自動」改用 Tesseract 的行 */
-  --reading-mark: #c8302b; /* 照片底線與句子卡：正在念的句子、單字 */
+  --tesseract-line: #d9623b;
 
-  --radius-md: 16px;
+  /* 字體 */
+  --font-display: 'Noto Serif TC', 'Newsreader', Georgia, serif;
+  --font-reading: 'Newsreader', Georgia, 'Noto Serif TC', serif;
+  --font-ui: 'Inter', 'Noto Sans TC', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* 圓角與陰影：只有浮起的卡片（句子卡、查字卡、手機底部卡）用陰影 */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
   --radius-pill: 999px;
-
-  --font-reading: Georgia, 'Times New Roman', 'Noto Serif TC', serif;
+  --shadow-float: 0 14px 32px -18px rgb(23 64 60 / 45%), 0 1px 2px rgb(31 36 33 / 8%);
 }
 
 * {
@@ -28,11 +44,12 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    'Noto Sans TC',
-    sans-serif;
+  font-family: var(--font-ui);
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

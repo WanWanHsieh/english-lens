@@ -49,15 +49,18 @@ const enabled = defineModel<boolean>('enabled', { required: true })
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 10px;
+  min-height: 44px;
 }
 
 .label {
+  font-size: 0.9rem;
+  font-weight: 500;
   cursor: pointer;
 }
 
 .tip {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--ink-muted);
 }
 

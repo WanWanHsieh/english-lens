@@ -56,6 +56,17 @@ const cropView = computed(() => {
   }
 })
 
+/** 句數進度：句子不多時一句一格，太多就改成一條連續的線 */
+const MAX_TICKS = 16
+const ticks = computed(() =>
+  props.total <= MAX_TICKS
+    ? Array.from({ length: props.total }, (_, i) =>
+        i < props.index ? 'done' : i === props.index ? 'now' : '',
+      )
+    : null,
+)
+const progress = computed(() => `${((props.index + 1) / Math.max(props.total, 1)) * 100}%`)
+
 const parts = computed(() => {
   const { text, word } = props
   if (!word || word.end > text.length) return { before: text, word: '', after: '' }
@@ -73,8 +84,14 @@ const parts = computed(() => {
       <span class="count"
         >第 {{ index + 1 }} 句<span class="of"> / {{ total }}</span></span
       >
+      <span class="progress" aria-hidden="true">
+        <template v-if="ticks">
+          <i v-for="(tick, i) in ticks" :key="i" :class="tick" />
+        </template>
+        <span v-else class="bar"><span :style="{ width: progress }" /></span>
+      </span>
       <span class="status">
-        <span class="pulse" aria-hidden="true" />
+        <span class="wave" aria-hidden="true"><i /><i /><i /><i /></span>
         {{ state === 'playing' ? '朗讀中' : '已暫停' }}
       </span>
     </header>
@@ -100,13 +117,17 @@ const parts = computed(() => {
     </p>
 
     <nav class="buttons" aria-label="切換句子">
-      <NButton quaternary round :disabled="index === 0" @click="emit('previous')">
-        ‹ 上一句
+      <NButton quaternary round class="step" :disabled="index === 0" @click="emit('previous')">
+        <template #icon>
+          <svg viewBox="0 0 24 24" class="chev" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </template>
+        上一句
       </NButton>
       <NButton
         type="primary"
         circle
         size="large"
+        class="play"
         :aria-label="state === 'playing' ? '暫停' : '繼續'"
         @click="emit('toggle')"
       >
@@ -120,8 +141,18 @@ const parts = computed(() => {
           />
         </svg>
       </NButton>
-      <NButton quaternary round :disabled="index >= total - 1" @click="emit('next')">
-        下一句 ›
+      <NButton
+        quaternary
+        round
+        icon-placement="right"
+        class="step"
+        :disabled="index >= total - 1"
+        @click="emit('next')"
+      >
+        <template #icon>
+          <svg viewBox="0 0 24 24" class="chev" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+        </template>
+        下一句
       </NButton>
     </nav>
   </section>
@@ -131,13 +162,12 @@ const parts = computed(() => {
 .sentence-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 16px 20px 12px;
+  gap: 16px;
+  padding: 20px 24px 12px;
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 5%),
-    0 8px 24px -12px rgb(31 95 91 / 22%);
+  box-shadow: var(--shadow-float);
   animation: rise 0.25s ease-out;
 }
 
@@ -150,16 +180,18 @@ const parts = computed(() => {
 
 .head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
+  gap: 16px;
   font-size: 0.8rem;
-  letter-spacing: 0.04em;
   color: var(--ink-muted);
 }
 
 .count {
+  flex: none;
   font-weight: 600;
-  color: var(--accent);
+  letter-spacing: 0.02em;
+  color: var(--ink);
 }
 
 .of {
@@ -167,37 +199,99 @@ const parts = computed(() => {
   color: var(--ink-muted);
 }
 
+/* 句數進度：念過的墨綠、正在念的朱紅 */
+.progress {
+  display: flex;
+  flex: 1;
+  gap: 3px;
+  max-width: 160px;
+}
+
+.progress i {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.progress i.done {
+  background: var(--accent);
+}
+
+.progress i.now {
+  background: var(--reading-mark);
+}
+
+.bar {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line-strong);
+  overflow: hidden;
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--reading-mark);
+  transition: width 0.25s;
+}
+
 .status {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  font-weight: 500;
+  color: var(--ink-muted);
 }
 
-.pulse {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ink-muted);
+.playing .status {
+  color: var(--reading-mark);
 }
 
-.playing .pulse {
-  background: var(--reading-mark);
-  animation: pulse 1.2s ease-in-out infinite;
+/* 朗讀中：四條會跳的聲波 */
+.wave {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
 }
 
-@keyframes pulse {
+.wave i {
+  width: 3px;
+  height: 5px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.playing .wave i {
+  animation: wave 1s ease-in-out infinite;
+}
+
+.wave i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.wave i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.wave i:nth-child(4) {
+  animation-delay: 0.45s;
+}
+
+@keyframes wave {
   50% {
-    opacity: 0.3;
-    transform: scale(0.7);
+    height: 14px;
   }
 }
 
 .crop {
   position: relative;
   overflow: hidden;
-  border-radius: 10px;
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--sunk);
 }
 
 .crop img {
@@ -208,38 +302,37 @@ const parts = computed(() => {
   filter: contrast(1.05) brightness(1.03);
 }
 
-/* 放大圖裡這句的範圍：螢光筆 */
+/* 放大圖裡這句的範圍：朱紅淡底＋底線 */
 .mark {
   position: absolute;
-  border-radius: 4px;
-  background: var(--reading-mark);
-  opacity: 0.12;
-  mix-blend-mode: multiply;
+  border-radius: 3px;
+  background: var(--reading-tint);
+  box-shadow: inset 0 -2px 0 var(--reading-mark);
   pointer-events: none;
 }
 
 .english {
   margin: 0;
   font-family: var(--font-reading);
-  font-size: 1.35rem;
-  line-height: 1.55;
+  font-size: clamp(1.4rem, 2.2vw, 1.75rem);
+  line-height: 1.5;
   color: var(--ink);
 }
 
 .word {
-  padding: 0 3px;
-  margin: 0 -3px;
+  padding: 0 4px;
+  margin: 0 -4px;
   border-radius: 5px;
-  background: rgb(200 48 43 / 12%);
+  background: var(--reading-tint);
   color: var(--reading-mark);
 }
 
 .chinese {
   margin: 0;
   padding-left: 12px;
-  border-left: 3px solid var(--accent-tint);
-  font-size: 1rem;
-  line-height: 1.6;
+  border-left: 2px solid var(--line-strong);
+  font-size: 0.95rem;
+  line-height: 1.75;
   color: var(--ink-soft);
 }
 
@@ -262,21 +355,89 @@ const parts = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-top: 10px;
-  border-top: 1px solid rgb(35 38 43 / 7%);
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.step {
+  min-width: 96px;
+}
+
+.play {
+  width: 56px;
+  height: 56px;
 }
 
 .icon {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   fill: currentColor;
+}
+
+.chev {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 手機：固定在畫面底部，拇指按得到；照片上已有底線，放大圖收起來 */
+@media (width <= 900px) {
+  .sentence-card {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    gap: 12px;
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    box-shadow: 0 -12px 32px -12px rgb(31 36 33 / 28%);
+    max-height: 50vh;
+    overflow-y: auto;
+  }
+
+  .sentence-card::before {
+    content: '';
+    align-self: center;
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line-strong);
+  }
+
+  .crop {
+    display: none;
+  }
+
+  .english {
+    font-size: 1.25rem;
+  }
+
+  .chinese {
+    font-size: 0.875rem;
+    line-height: 1.65;
+  }
+
+  .buttons {
+    padding-top: 0;
+    border-top: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sentence-card,
-  .playing .pulse,
+  .playing .wave i,
   .shimmer {
     animation: none;
+  }
+
+  .wave i {
+    height: 9px;
   }
 }
 </style>

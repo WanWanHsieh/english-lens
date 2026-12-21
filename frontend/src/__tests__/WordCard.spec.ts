@@ -57,8 +57,8 @@ describe('WordCard', () => {
     expect(wrapper.text()).toContain('沒有英式語音')
     const buttons = wrapper.findAll('button')
     const byText = (label: string) => buttons.find((b) => b.text().includes(label))!
-    await byText('🔊 英式').trigger('click')
-    await byText('🔊 美式').trigger('click')
+    await byText('英式發音').trigger('click')
+    await byText('美式發音').trigger('click')
     await byText('從這句開始念').trigger('click')
     await wrapper.get('button[aria-label="關閉"]').trigger('click')
     expect(wrapper.emitted('say')).toEqual([['en-GB'], ['en-US']])

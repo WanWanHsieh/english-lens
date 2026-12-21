@@ -22,7 +22,7 @@ services:
       # 和 frontend/nginx/security-headers.conf 一致，另外允許連到 Hugging Face 上的後端（Space 換網址時要一起改）
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://olive0225-english-lens.hf.space; frame-ancestors 'none'"
+        value: "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' https://olive0225-english-lens.hf.space; frame-ancestors 'none'"
       - path: /*
         name: X-Content-Type-Options
         value: nosniff

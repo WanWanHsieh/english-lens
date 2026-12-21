@@ -232,6 +232,7 @@ function removeRegion(index: number) {
       </div>
       <div v-if="draft" class="region draft" :style="placement(draft)" />
     </div>
+    <span class="corners" aria-hidden="true"><i /><i /><i /><i /></span>
     <figcaption v-if="drawing && regions.length >= MAX_REGIONS" class="caption">
       最多 {{ MAX_REGIONS }} 個框，請先刪掉一些
     </figcaption>
@@ -254,8 +255,54 @@ function removeRegion(index: number) {
   margin: 0;
   border-radius: var(--radius-md);
   overflow: hidden;
-  background: var(--surface);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+  background: #cfcabf;
+}
+
+/* 取景框四角：和標誌、上傳區同一個形狀 */
+.corners {
+  position: absolute;
+  inset: 10px;
+  pointer-events: none;
+}
+
+.corners i {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgb(255 255 255 / 85%);
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 35%));
+}
+
+.corners i:nth-child(1) {
+  left: 0;
+  top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: 6px;
+}
+
+.corners i:nth-child(2) {
+  right: 0;
+  top: 0;
+  border-left: 0;
+  border-bottom: 0;
+  border-top-right-radius: 6px;
+}
+
+.corners i:nth-child(3) {
+  left: 0;
+  bottom: 0;
+  border-right: 0;
+  border-top: 0;
+  border-bottom-left-radius: 6px;
+}
+
+.corners i:nth-child(4) {
+  right: 0;
+  bottom: 0;
+  border-left: 0;
+  border-top: 0;
+  border-bottom-right-radius: 6px;
 }
 
 img {
@@ -300,8 +347,8 @@ img {
 }
 
 .underline {
-  fill: var(--accent);
-  fill-opacity: 0.28;
+  fill: var(--ink);
+  fill-opacity: 0.3;
   pointer-events: none;
   transition: fill-opacity 0.2s;
 }
@@ -313,14 +360,14 @@ img {
 
 .wash {
   fill: var(--reading-mark);
-  fill-opacity: 0.1;
+  fill-opacity: 0.12;
   pointer-events: none;
 }
 
-/* 朗讀模式：行框淡到只剩提示，畫面交給句子底線；Tesseract 的行照樣標出來 */
+/* 朗讀模式：行框不畫，畫面交給句子底線（滑鼠移上去才淡淡顯示）；Tesseract 的行照樣標出來 */
 .reading .line {
   fill-opacity: 0;
-  stroke-opacity: 0.12;
+  stroke-opacity: 0;
 }
 
 .reading .line:hover {
@@ -328,8 +375,8 @@ img {
 }
 
 .reading .line.active {
-  fill: var(--highlight);
-  fill-opacity: 0.16;
+  fill: var(--accent);
+  fill-opacity: 0.06;
   stroke-opacity: 0;
 }
 
@@ -342,9 +389,9 @@ img {
 }
 
 .line.active {
-  fill: var(--highlight);
-  fill-opacity: 0.35;
-  stroke: var(--highlight-strong);
+  fill: var(--accent);
+  fill-opacity: 0.12;
+  stroke: var(--accent);
   stroke-opacity: 1;
 }
 
@@ -409,13 +456,13 @@ img {
 
 .caption {
   position: absolute;
-  left: 10px;
-  bottom: 10px;
-  padding: 2px 10px;
+  left: 34px;
+  bottom: 14px;
+  padding: 3px 12px;
   border-radius: var(--radius-pill);
-  background: rgb(0 0 0 / 55%);
+  background: rgb(31 36 33 / 72%);
   color: #fff;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   pointer-events: none;
 }
 </style>
