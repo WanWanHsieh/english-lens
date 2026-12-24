@@ -1,5 +1,7 @@
 # English Lens 拍照英文朗讀
 
+[![CI](https://github.com/WanWanHsieh/english-lens/actions/workflows/ci.yml/badge.svg)](https://github.com/WanWanHsieh/english-lens/actions/workflows/ci.yml)
+
 拍一整頁印刷英文，用**自己訓練的文字辨識模型（CRNN）**轉成文字，整篇朗讀並標亮正在念的句子；點不懂的單字可以看 KK／IPA 音標、聽發音、查中文。
 
 > 🎡 更多作品都在 **[小丸童樂園](https://wanwanhsieh.github.io/xiaowantong-park/)**
